@@ -1,0 +1,130 @@
+local _, ns = ...
+
+-- Where the herbs and the veins grow, for Wanderer Maps (the atlas and the minimap): GatherData.lua holds the places by
+-- packs, read the first time they are asked for. Only the trades you have count: herbs for an herbalist, veins for a
+-- miner; what your rank cannot gather yet is told apart (and left out unless you asked for it).
+
+local W = Wanderer
+local U = W and W.Util
+
+local HERBALISM, MINING = 182, 186 -- (the skill lines)
+local KINDS = { [HERBALISM] = 1, [MINING] = 2 } -- (1 herb, 2 ore)
+local KIND_NAMES = { [1] = "herb", [2] = "ore" }
+local AHEAD = 50 -- skill points above your rank still shown, grayed, when you asked for them
+local REDRAWN = { -- the old map's bounds of the maps Forever redrew: { continent, min x, min y, max x, max y }
+	[1519] = { 0, -9175.2, 36.7, -8278.9, 1381 }, [215] = { 1, -3697.9, -3089.6, -272.9, 2048 },
+	[139] = { 0, 1218.8, -6056.3, 3800, -2185.4 }, [44] = { 0, -10022.9, -3741.7, -8575, -1570.8 },
+}
+local EMPTY = {}
+
+local function Read(source)
+	local compile = loadstring or load
+	local made = type(source) == "string" and compile and compile(source)
+	if not made then return nil end
+	local ok, value = pcall(made)
+	return ok and type(value) == "table" and value or nil
+end
+
+local data
+local function Data()
+	if not data then
+		data = Read(ns.GATHER_SOURCE) or { t = {}, s = {} }
+		ns.GATHER_SOURCE = nil
+	end
+	return data
+end
+ns.GatherData = Data
+
+-- Whether this addon is on (Wanderer's settings answer for it, and its own switch is on).
+local function Live() return W and W.Settings and W.Settings("professions") ~= nil and ns.On() end
+
+-- Your gathering trades: { { kind = 1 | 2, name, rank } } (none: nothing to show anywhere).
+function ns.GatherJobs()
+	local jobs = {}
+	if not (Live() and U and U.Professions) then return jobs end
+	for _, known in ipairs(U.Professions()) do
+		local kind = known.line and KINDS[known.line]
+		if kind then jobs[#jobs + 1] = { kind = kind, name = known.name, rank = known.rank or 0 } end
+	end
+	return jobs
+end
+
+-- (an answer is kept only once the game gave one: a map not found yet is asked again)
+local mapOfZone = {}
+local function MapOf(area)
+	local map = mapOfZone[area]
+	if not map then
+		map = U.MapOfArea(area)
+		mapOfZone[area] = map or nil
+	end
+	return map
+end
+
+-- A place of the old map Forever redrew, on the new one (0 to 1): nil when the game cannot say.
+local function Redrawn(old, x, y, map)
+	local wy, wx = old[5] - (x / 100) * (old[5] - old[3]), old[4] - (y / 100) * (old[4] - old[2])
+	local _, mx, my = U.WorldToMap(old[1], wx, wy, map)
+	return mx, my
+end
+
+local seen = {} -- map -> { { type, x, y (0 to 1) } } (every node of the data on it, made once)
+local function Nodes(map)
+	if seen[map] then return seen[map] end
+	local list = {}
+	local places = Data().s
+	local resolved, failed = 0, false
+	for index = 1, #(Data().t) do
+		local entry = places[index] or EMPTY
+		for at = 1, #entry, 2 do
+			local zone, points = entry[at], entry[at + 1]
+			local zoneMap = MapOf(math.abs(zone))
+			if zoneMap then resolved = resolved + 1 end
+			if zoneMap == map then
+				-- (a zone written negative: already on the map Forever redrew)
+				local old = zone > 0 and REDRAWN[zone]
+				for p = 1, #points, 2 do
+					local x, y = points[p] / 100, points[p + 1] / 100
+					if old then
+						x, y = Redrawn(old, points[p], points[p + 1], map)
+						if not x then failed = true end
+					end
+					if x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then list[#list + 1] = { index, x, y } end
+				end
+			end
+		end
+	end
+	-- (kept once complete: the game answered for the zones, and for every place of an old map; else asked again)
+	if resolved > 0 and not failed then seen[map] = list end
+	return list
+end
+
+-- The gathering spots of a map, for your trades: { { kind = "herb" | "ore", item, name, job, skill, x, y (0 to 1), reachable } }.
+-- reachable: your rank gathers it now; the ones a little above it only when asked for (the setting).
+function ns.GatherSpots(map)
+	local out = {}
+	local jobs = ns.GatherJobs()
+	if not (map and jobs[1] and U) then return out end
+	local byKind = {}
+	for _, job in ipairs(jobs) do byKind[job.kind] = job end
+	local ahead = ns.Settings().gatherAhead == true
+	local types = Data().t
+	local names = {}
+	for _, node in ipairs(Nodes(map)) do
+		local kind, item, skill, label = unpack(types[node[1]])
+		local job = byKind[kind]
+		if job and (skill <= job.rank or (ahead and skill <= job.rank + AHEAD)) then
+			if names[item] == nil then names[item] = U.ItemName(item) or label end
+			out[#out + 1] = { kind = KIND_NAMES[kind], item = item, name = names[item], job = job.name, skill = skill,
+				x = node[2], y = node[3], reachable = skill <= job.rank }
+		end
+	end
+	return out
+end
+
+_G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, GatherSpots = function(map) return ns.GatherSpots(map) end }
+
+-- The setting changed: the maps draw their spots again (Wanderer Maps, when it is there).
+function ns.GatherChanged()
+	local maps = _G.WandererMaps
+	if type(maps) == "table" and maps.GatherChanged then maps.GatherChanged() end
+end

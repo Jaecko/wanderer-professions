@@ -1799,7 +1799,7 @@ function ns.Init()
 		slash = "/wprofessions",
 		title = L.ADDON,
 		news = L.NEWS_LINES,
-		defaults = { enabled = true, replace = true, takeKey = true, guild = false },
+		defaults = { enabled = true, replace = true, takeKey = true, guild = false, gatherAhead = false },
 		launcher = { label = L.TITLE, open = function() ns.Toggle() end },
 		refresh = function() ns.Changed() end,
 		options = function(o)
@@ -1812,6 +1812,12 @@ function ns.Init()
 			o.Under(o.Checkbox("professions", "replace", L.REPLACE, L.REPLACE_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "takeKey", L.TAKE_KEY, L.TAKE_KEY_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "guild", L.GUILD, L.GUILD_DESC, ns.Changed), enabled, on)
+			-- (greyed without a gathering trade, or with the layer turned off in Wanderer Maps)
+			local ahead = o.Under(o.Checkbox("professions", "gatherAhead", L.GATHER_AHEAD, L.GATHER_AHEAD_DESC, ns.GatherChanged), enabled, on)
+			ahead.usable = function()
+				local maps = W.Settings("maps")
+				return ns.GatherJobs()[1] ~= nil and not (maps and maps.gather == false)
+			end
 		end,
 	})
 	SLASH_WANDERERPROFESSIONS1 = "/wprofessions"
