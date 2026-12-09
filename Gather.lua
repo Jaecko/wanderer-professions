@@ -98,6 +98,36 @@ local function Nodes(map)
 	return list
 end
 
+-- A kind of node's name in the game's language (the node's own, "Filon de cuivre"); nil for a language the data
+-- does not have (then the game's name of what it gives, else the English one).
+local LOCALE_OF = { esMX = "esES", enGB = "enUS" }
+local function LocalName(index)
+	local locale = GetLocale and GetLocale() or "enUS"
+	local all = Data().n
+	local list = type(all) == "table" and all[LOCALE_OF[locale] or locale]
+	return list and list[index] or nil
+end
+
+-- A kind's name as the player reads it. An herb is named as the plant it gives: the game's own word, in its
+-- language (asked of the game once, see AskNames). A vein is not an item: the data's word in that language when
+-- it has one of its own (some languages of the data kept English words), else the name of the ore it gives.
+local function KindName(index, kind, item, english)
+	if kind == 1 then return U.ItemName(item) or LocalName(index) or english end
+	local own = LocalName(index)
+	local locale = GetLocale and GetLocale() or "enUS"
+	if own and (own ~= english or locale == "enUS" or locale == "enGB") then return own end
+	return U.ItemName(item) or own or english
+end
+
+-- The game is asked once for the herbs' names, for a character that gathers: they are known when a map is drawn.
+local asked = false
+local function AskNames()
+	local request = C_Item and C_Item.RequestLoadItemDataByID
+	if asked or not request then return end
+	asked = true
+	for _, kind in ipairs(Data().t) do pcall(request, kind[2]) end
+end
+
 -- The gathering spots of a map, for your trades: { { kind = "herb" | "ore", item, name, job, skill, x, y (0 to 1), reachable } }.
 -- reachable: your rank gathers it now; the ones a little above it only when asked for (the setting).
 function ns.GatherSpots(map)
@@ -106,6 +136,7 @@ function ns.GatherSpots(map)
 	if not (map and jobs[1] and U) then return out end
 	local byKind = {}
 	for _, job in ipairs(jobs) do byKind[job.kind] = job end
+	AskNames()
 	local ahead = ns.Settings().gatherAhead == true
 	local types = Data().t
 	local names = {}
@@ -113,8 +144,8 @@ function ns.GatherSpots(map)
 		local kind, item, skill, label = unpack(types[node[1]])
 		local job = byKind[kind]
 		if job and (skill <= job.rank or (ahead and skill <= job.rank + AHEAD)) then
-			if names[item] == nil then names[item] = U.ItemName(item) or label end
-			out[#out + 1] = { kind = KIND_NAMES[kind], item = item, name = names[item], job = job.name, skill = skill,
+			if names[node[1]] == nil then names[node[1]] = KindName(node[1], kind, item, label) end
+			out[#out + 1] = { kind = KIND_NAMES[kind], item = item, name = names[node[1]], job = job.name, skill = skill,
 				x = node[2], y = node[3], reachable = skill <= job.rank }
 		end
 	end
@@ -128,3 +159,11 @@ function ns.GatherChanged()
 	local maps = _G.WandererMaps
 	if type(maps) == "table" and maps.GatherChanged then maps.GatherChanged() end
 end
+
+-- (a character that gathers: the herbs' names asked of the game a moment after arriving, before any map is drawn)
+local arrival = CreateFrame("Frame")
+arrival:RegisterEvent("PLAYER_ENTERING_WORLD")
+arrival:SetScript("OnEvent", function(self)
+	self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+	C_Timer.After(8, function() if ns.GatherJobs()[1] then AskNames() end end)
+end)
