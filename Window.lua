@@ -1799,7 +1799,8 @@ function ns.Init()
 		slash = "/wprofessions",
 		title = L.ADDON,
 		news = L.NEWS_LINES,
-		defaults = { enabled = true, replace = true, takeKey = true, guild = false, gatherAhead = false },
+		defaults = { enabled = true, replace = true, takeKey = true, guild = false, gatherAhead = false,
+			trackReminder = true, trackSwap = false, trackEvery = 12 },
 		launcher = { label = L.TITLE, open = function() ns.Toggle() end },
 		refresh = function() ns.Changed() end,
 		options = function(o)
@@ -1818,11 +1819,29 @@ function ns.Init()
 				local maps = W.Settings("maps")
 				return ns.GatherJobs()[1] ~= nil and not (maps and maps.gather == false)
 			end
+			-- (the tracking: a notice when it is gone, on; the two taking turns for who has both trades, off)
+			local remind = o.Under(o.Checkbox("professions", "trackReminder", L.TRACK_REMINDER, L.TRACK_REMINDER_DESC, ns.TrackingChanged), enabled, on)
+			remind.usable = function() return ns.GatherJobs()[1] ~= nil end
+			local swap = o.Under(o.Checkbox("professions", "trackSwap", L.TRACK_SWAP, L.TRACK_SWAP_DESC, ns.TrackingChanged), enabled, on)
+			swap.usable = function() return ns.TrackingBoth() end
+			local every = o.Under(o.Dropdown("PROFESSIONS_TRACK_EVERY", L.TRACK_EVERY, L.TRACK_EVERY_DESC, "12",
+				{ { "8", L.TRACK_SECONDS:format(8) }, { "12", L.TRACK_SECONDS:format(12) }, { "20", L.TRACK_SECONDS:format(20) },
+					{ "30", L.TRACK_SECONDS:format(30) } },
+				function() return tostring(tonumber(ns.Settings().trackEvery) or 12) end,
+				function(value)
+					local settings = W.Settings("professions")
+					if settings then settings.trackEvery = tonumber(value) or 12 end
+				end), swap, o.IsOn("professions", "trackSwap"))
+			every.usable = function() return ns.TrackingBoth() end
 		end,
 	})
 	SLASH_WANDERERPROFESSIONS1 = "/wprofessions"
 	SLASH_WANDERERPROFESSIONS2 = "/wprof"
 	SlashCmdList.WANDERERPROFESSIONS = function(text)
+		if (text or ""):lower():find("^%s*tracking") then
+			for _, line in ipairs(ns.TrackingDump()) do W.Print(line) end
+			return
+		end
 		if (text or ""):lower():find("^%s*dump") then
 			ns.Dump()
 			return W.Print(L.DUMP_DONE)
@@ -1841,6 +1860,7 @@ function ns.Init()
 		end
 	end)
 	ns.InitGuild()
+	ns.InitTracking()
 	if W.OnCharacterForgotten then W.OnCharacterForgotten(ns.ForgetCharacter) end
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",

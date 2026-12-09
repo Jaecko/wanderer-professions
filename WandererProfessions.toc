@@ -31,5 +31,6 @@ GatherData.lua
 Gather.lua
 Ledger.lua
 Guild.lua
+Tracking.lua
 Window.lua
 Pages.lua

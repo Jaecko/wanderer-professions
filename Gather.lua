@@ -152,7 +152,20 @@ function ns.GatherSpots(map)
 	return out
 end
 
-_G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, GatherSpots = function(map) return ns.GatherSpots(map) end }
+-- What each node gives, by item: { [item] = { kind = "herb" | "ore", skill, name } } (the lowest rank when several nodes give
+-- the same item). Wanderer Maps tells a gathered item from the others by it, and names a place it learned.
+function ns.GatherKinds()
+	local out = {}
+	for index, node in ipairs(Data().t) do
+		local kind, item, skill, label = unpack(node)
+		local known = out[item]
+		if not known or skill < known.skill then out[item] = { kind = KIND_NAMES[kind], skill = skill, name = KindName(index, kind, item, label) } end
+	end
+	return out
+end
+
+_G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, GatherSpots = function(map) return ns.GatherSpots(map) end,
+	GatherKinds = function() return ns.GatherKinds() end }
 
 -- The setting changed: the maps draw their spots again (Wanderer Maps, when it is there).
 function ns.GatherChanged()
