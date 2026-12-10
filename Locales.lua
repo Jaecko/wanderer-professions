@@ -130,6 +130,7 @@ local LOCALES = {
 		WHAT_IF = "If skill %d",
 		WHAT_IF_OFF = "At what skill?",
 		WHAT_IF_DESC = "Slide to see the colors and the suggestions at another skill. Nothing changes in the game.",
+		TREE_MORE_TIP = "More reagents. Click to show the next ones (after the last ones, back to the first).",
 		WHAT_IF_RESET = "Back to your skill",
 		PAGE_FAVOR = "Merchant's Favor",
 		FAVOR_HAVE = "You hold %d Favor",

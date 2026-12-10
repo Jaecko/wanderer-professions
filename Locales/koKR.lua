@@ -126,6 +126,7 @@ ns.LOCALES.koKR = {
 	WHAT_IF = "기술 %d일 때",
 	WHAT_IF_OFF = "기술 몇?",
 	WHAT_IF_DESC = "끌어서 다른 기술 수치에서의 색상과 추천을 확인하십시오. 게임에는 아무 변화도 없습니다.",
+	TREE_MORE_TIP = "재료가 더 있습니다. 클릭하면 다음 재료를 봅니다 (마지막 다음에는 처음으로 돌아갑니다).",
 	WHAT_IF_RESET = "현재 기술로 돌아가기",
 	PAGE_FAVOR = "상인의 호의",
 	FAVOR_HAVE = "호의 %d 보유",

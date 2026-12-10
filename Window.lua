@@ -25,7 +25,7 @@ local STAGE_GAP = 14
 local HERO_HEIGHT, PLATE = 160, 96
 local CARD_HEIGHT, MAX_CARDS = 42, 8
 local TREE_ROW = 21
-local TREE_MOST = 12 -- (a deep tree: its rows drawn closer so all fit the cards' room)
+local TREE_LEAST = 12 -- (a deep tree: its rows drawn closer, down to this height; more rows than that fit go by pages)
 local HIGHEST_SKILL = 300
 local PAGE_BUTTON = 46
 local MAX_AMOUNT = 999 -- (what the amount's box holds)
@@ -722,6 +722,7 @@ local function DrawCards(recipe)
 	return anyShort
 end
 
+local DrawTree
 local function TreeRow(index)
 	local row = ui.treeRows[index]
 	if row then return row end
@@ -738,7 +739,14 @@ local function TreeRow(index)
 	row.have = Skin.Text(row, "GameTooltipTextSmall", "text")
 	row.have:SetPoint("RIGHT", -4, 0)
 	Skin.ItemTooltip(row, function(self) return self.item end)
+	Skin.Tooltip(row, function(self) return self.more and L.TREE_MORE_TIP or nil end)
 	row:SetScript("OnClick", function(self)
+		-- (the last row of a tree too long for its room: the next rows, after the last ones the first again)
+		if self.more then
+			ui.treePage = (ui.treePage or 0) + 1
+			if ui.treeRecipe then DrawTree(ui.treeRecipe) end
+			return
+		end
 		if ItemClick(LinkOf(self.item)) then return end
 		if self.maker then ns.GoToRecipe(self.maker.line, self.maker.id) end
 	end)
@@ -746,17 +754,39 @@ local function TreeRow(index)
 	return row
 end
 
-local function DrawTree(recipe)
+function DrawTree(recipe)
 	local times, running = Times(recipe)
 	local rows = showTree and ns.Tree(recipe, times) or {}
 	local room = MAX_CARDS * TREE_ROW
-	local step = math.min(TREE_ROW, math.floor(room / math.max(1, #rows)))
-	for index = 1, TREE_MOST do
-		local data = rows[index]
-		local row = (data or ui.treeRows[index]) and TreeRow(index)
+	-- (more rows than the room holds at the least height: a page of them, the last line "+N" to the next page)
+	local capacity = math.floor(room / TREE_LEAST)
+	local paged = #rows > capacity
+	local per = paged and capacity - 1 or #rows
+	if (ui.treeRecipe and ui.treeRecipe.id) ~= recipe.id or not paged or (ui.treePage or 0) * per >= #rows then ui.treePage = 0 end
+	ui.treeRecipe = recipe
+	local first = (ui.treePage or 0) * per
+	local step = math.min(TREE_ROW, math.floor(room / math.max(1, paged and capacity or #rows)))
+	for index = 1, math.max(capacity, #ui.treeRows) do
+		local data = rows[first + index]
+		local more = paged and index == capacity
+		if index > per and not more then data = nil end
+		local row = (data or more or ui.treeRows[index]) and TreeRow(index)
 		if row then
-			row:SetShown(data ~= nil)
-			if data then
+			row:SetShown(data ~= nil or more)
+			row.more = more or nil
+			if more then
+				local top = -HERO_HEIGHT - 26 - (index - 1) * step
+				local left = #rows - first - per
+				row:SetHeight(step - 1)
+				row:ClearAllPoints()
+				row:SetPoint("TOPLEFT", ui.stage, "TOPLEFT", 0, top)
+				row:SetPoint("TOPRIGHT", ui.stage, "TOPRIGHT", 0, top)
+				row.item, row.maker = nil, nil
+				row.icon:Hide()
+				row.name:SetText(Skin.Colorize(left > 0 and "+" .. left or "<", "muted"))
+				row.have:SetText("")
+			elseif data then
+				row.icon:Show()
 				local top = -HERO_HEIGHT - 26 - (index - 1) * step
 				row:SetHeight(step - 1)
 				row:ClearAllPoints()
@@ -1098,11 +1128,20 @@ local function BuildList()
 		Skin.GameAtlas(thumb, "Minimal_SliderBar_Button", true)
 	end
 	slider:SetThumbTexture(thumb)
-	slider:SetScript("OnValueChanged", function(_, value, byUser)
-		if not byUser then return end
+	local function Preview(value)
 		ns.SetPreviewRank(math.floor(value + 0.5))
 		ns.Changed()
+	end
+	slider:SetScript("OnValueChanged", function(_, value, byUser)
+		if not byUser then return end
+		Preview(value)
 	end)
+	-- (a controller: the cross's left and right set the value by code, which the handler above rightly ignores)
+	slider.padAdjust = function(self, delta)
+		local value = math.max(1, math.min(HIGHEST_SKILL, self:GetValue() + delta * 5))
+		self:SetValue(value)
+		Preview(self:GetValue())
+	end
 	Skin.Tooltip(slider, L.WHAT_IF_DESC)
 	ui.slider = slider
 	local reset = Skin.GlyphButton(window, "undo", 12, L.WHAT_IF_RESET, function()

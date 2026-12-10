@@ -126,6 +126,7 @@ ns.LOCALES.deDE = {
 	WHAT_IF = "Bei Fertigkeit %d",
 	WHAT_IF_OFF = "Bei welcher Fertigkeit?",
 	WHAT_IF_DESC = "Schieb, um die Farben und Vorschläge bei einer anderen Fertigkeit zu sehen. Im Spiel ändert sich nichts.",
+	TREE_MORE_TIP = "Weitere Materialien. Klicken, um die nächsten zu zeigen (nach den letzten wieder die ersten).",
 	WHAT_IF_RESET = "Zurück zu deiner Fertigkeit",
 	PAGE_FAVOR = "Gunst des Händlers",
 	FAVOR_HAVE = "Du besitzt %d Gunst",

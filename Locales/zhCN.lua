@@ -126,6 +126,7 @@ ns.LOCALES.zhCN = {
 	WHAT_IF = "若技能 %d",
 	WHAT_IF_OFF = "何种技能？",
 	WHAT_IF_DESC = "拖动以查看其他技能下的颜色和建议。游戏中不会有任何变化。",
+	TREE_MORE_TIP = "还有更多材料。点击显示后面的材料（到最后一页后回到第一页）。",
 	WHAT_IF_RESET = "回到你的技能",
 	PAGE_FAVOR = "商人的青睐",
 	FAVOR_HAVE = "你拥有 %d 青睐",

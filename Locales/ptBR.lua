@@ -126,6 +126,7 @@ ns.LOCALES.ptBR = {
 	WHAT_IF = "Se habilidade %d",
 	WHAT_IF_OFF = "Em que habilidade?",
 	WHAT_IF_DESC = "Deslize para ver as cores e as sugestões em outra habilidade. Nada muda no jogo.",
+	TREE_MORE_TIP = "Mais materiais. Clique para mostrar os próximos (depois dos últimos, volta aos primeiros).",
 	WHAT_IF_RESET = "Voltar à sua habilidade",
 	PAGE_FAVOR = "Favor do mercador",
 	FAVOR_HAVE = "Você tem %d de Favor",

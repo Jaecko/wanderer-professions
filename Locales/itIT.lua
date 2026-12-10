@@ -126,6 +126,7 @@ ns.LOCALES.itIT = {
 	WHAT_IF = "Con abilità %d",
 	WHAT_IF_OFF = "A che abilità?",
 	WHAT_IF_DESC = "Scorri per vedere i colori e i suggerimenti con un'altra abilità. Nel gioco non cambia nulla.",
+	TREE_MORE_TIP = "Altri materiali. Clic: mostra i successivi (dopo gli ultimi, si torna ai primi).",
 	WHAT_IF_RESET = "Torna alla tua abilità",
 	PAGE_FAVOR = "Favore del mercante",
 	FAVOR_HAVE = "Possiedi %d di Favore",

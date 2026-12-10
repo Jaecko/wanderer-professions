@@ -126,6 +126,7 @@ ns.LOCALES.frFR = {
 	WHAT_IF = "Si compétence %d",
 	WHAT_IF_OFF = "À quelle compétence ?",
 	WHAT_IF_DESC = "Faites glisser pour voir les couleurs et les suggestions à une autre compétence. Rien ne change en jeu.",
+	TREE_MORE_TIP = "D'autres composants. Clic : voir les suivants (après les derniers, retour aux premiers).",
 	WHAT_IF_RESET = "Revenir à votre compétence",
 	PAGE_FAVOR = "Faveur du marchand",
 	FAVOR_HAVE = "Vous avez %d de Faveur",
