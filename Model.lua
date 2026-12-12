@@ -16,6 +16,22 @@ local DIFFICULTIES = { [0] = "orange", [1] = "yellow", [2] = "green", [3] = "gre
 -- (the game's tones, lifted where they would fade on the dark ground or a chosen row: the window and the gathering tips)
 ns.SKILL_COLORS = { red = { 1, 0.38, 0.35 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 0.85, 0.1 },
 	green = { 0.3, 0.8, 0.3 }, grey = { 0.6, 0.6, 0.6 } }
+-- In the player's colour vision (an older Wanderer leaves the tones as they are): the tiers keep their order
+-- in colors that tell apart. Rewritten in place, so every piece holding the table follows; the words (orange, red...)
+-- say the tier too.
+do
+	local base = {}
+	for name, c in pairs(ns.SKILL_COLORS) do base[name] = { c[1], c[2], c[3] } end
+	local function Recolor()
+		local difficulty = W and W.Skin and rawget(W.Skin, "DifficultyRGB")
+		for name, c in pairs(ns.SKILL_COLORS) do
+			local from = base[name]
+			if difficulty then c[1], c[2], c[3] = difficulty(from[1], from[2], from[3]) else c[1], c[2], c[3] = from[1], from[2], from[3] end
+		end
+	end
+	Recolor()
+	if W and W.OnColorMode then W.OnColorMode(Recolor) end
+end
 local BASIC_REAGENT = 1 -- (Enum.CraftingReagentType.Basic; an optional slot is not owed)
 local MAX_SUGGESTIONS = 3
 ns.MAX_QUEUE = 9 -- (as many as the strip shows)
