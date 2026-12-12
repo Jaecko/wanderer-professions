@@ -152,6 +152,39 @@ function ns.GatherSpots(map)
 	return out
 end
 
+-- What grows on a map for your trades, whatever your rank (herbs first): { { kind = "herb" | "ore", job, rank,
+-- nodes = { { name, skill } } (by rank asked) } }; a trade with nothing on that map is left out.
+function ns.GatherZone(map)
+	local out = {}
+	local jobs = ns.GatherJobs()
+	if not (map and jobs[1]) then return out end
+	table.sort(jobs, function(a, b) return a.kind < b.kind end)
+	AskNames()
+	local types, nodes = Data().t, Nodes(map)
+	for _, job in ipairs(jobs) do
+		local list, known = {}, {}
+		for _, node in ipairs(nodes) do
+			local kind, item, skill, label = unpack(types[node[1]])
+			if kind == job.kind then
+				local name = KindName(node[1], kind, item, label)
+				local entry = known[name]
+				if not entry then
+					known[name] = { name = name, skill = skill }
+					list[#list + 1] = known[name]
+				elseif skill < entry.skill then
+					entry.skill = skill
+				end
+			end
+		end
+		table.sort(list, function(a, b)
+			if a.skill ~= b.skill then return a.skill < b.skill end
+			return a.name < b.name
+		end)
+		if list[1] then out[#out + 1] = { kind = KIND_NAMES[job.kind], job = job.name, rank = job.rank, nodes = list } end
+	end
+	return out
+end
+
 -- What each node gives, by item: { [item] = { kind = "herb" | "ore", skill, name } } (the lowest rank when several nodes give
 -- the same item). Wanderer Maps tells a gathered item from the others by it, and names a place it learned.
 function ns.GatherKinds()
@@ -165,7 +198,7 @@ function ns.GatherKinds()
 end
 
 _G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, GatherSpots = function(map) return ns.GatherSpots(map) end,
-	GatherKinds = function() return ns.GatherKinds() end }
+	GatherKinds = function() return ns.GatherKinds() end, GatherZone = function(map) return ns.GatherZone(map) end }
 
 -- The setting changed: the maps draw their spots again (Wanderer Maps, when it is there).
 function ns.GatherChanged()
