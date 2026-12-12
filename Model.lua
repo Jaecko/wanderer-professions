@@ -13,6 +13,9 @@ local Safe, Clean = U and U.Safe, U and U.Clean
 
 local NOTHING_TO_MAKE = { [182] = true, [393] = true, [356] = true } -- Herbalism, Skinning, Fishing
 local DIFFICULTIES = { [0] = "orange", [1] = "yellow", [2] = "green", [3] = "grey" }
+-- (the game's tones, lifted where they would fade on the dark ground or a chosen row: the window and the gathering tips)
+ns.SKILL_COLORS = { red = { 1, 0.38, 0.35 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 0.85, 0.1 },
+	green = { 0.3, 0.8, 0.3 }, grey = { 0.6, 0.6, 0.6 } }
 local BASIC_REAGENT = 1 -- (Enum.CraftingReagentType.Basic; an optional slot is not owed)
 local MAX_SUGGESTIONS = 3
 ns.MAX_QUEUE = 9 -- (as many as the strip shows)

@@ -31,9 +31,7 @@ local PAGE_BUTTON = 46
 local MAX_AMOUNT = 999 -- (what the amount's box holds)
 -- The other addons that are this same window: the workbench steps aside (one click away, by the link).
 local SAME_JOB = { "Skillet", "Skillet-Classic", "Mastercraft", "ForeverArtisan", "NaowhForeverProfessions" }
--- (the game's tones, lifted where they would fade on the dark ground or a chosen row)
-local SKILL_COLORS = { red = { 1, 0.38, 0.35 }, orange = { 1, 0.5, 0.25 }, yellow = { 1, 0.85, 0.1 },
-	green = { 0.3, 0.8, 0.3 }, grey = { 0.6, 0.6, 0.6 } }
+local SKILL_COLORS = ns.SKILL_COLORS
 -- (the kit's gold, and its tints under the mouse and on the chosen row)
 local GOLD = Skin and Skin.COLORS.gold
 -- (read as they are: an older Wanderer has neither)

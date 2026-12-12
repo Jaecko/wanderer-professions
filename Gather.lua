@@ -4,6 +4,7 @@ local _, ns = ...
 -- packs, read the first time they are asked for. Only the trades you have count: herbs for an herbalist, veins for a
 -- miner; what your rank cannot gather yet is told apart (and left out unless you asked for it).
 
+local L = ns.L
 local W = Wanderer
 local U = W and W.Util
 
@@ -197,8 +198,58 @@ function ns.GatherKinds()
 	return out
 end
 
+-- A node's skill asked, by its name in the game's tooltip: { [name] = { [kind] = skill } } (the lowest when several
+-- kinds share a name). Made again while a herb's name is not known by the game yet.
+local byName, namesComplete
+local function SkillOfName(name, kind)
+	if not namesComplete then
+		byName, namesComplete = {}, true
+		for index, node in ipairs(Data().t) do
+			local nodeKind, item, skill, label = unpack(node)
+			if nodeKind == 1 and not U.ItemName(item) then namesComplete = false end
+			for _, word in ipairs({ KindName(index, nodeKind, item, label), LocalName(index) or label, label }) do
+				local kinds = byName[word] or {}
+				byName[word] = kinds
+				if not kinds[nodeKind] or skill < kinds[nodeKind] then kinds[nodeKind] = skill end
+			end
+		end
+	end
+	return byName[name] and byName[name][kind]
+end
+
+-- The color of a gathering skill against the node, as for a recipe: red (not yet), orange (a point each time), yellow
+-- (likely), green (rare), grey (no more points).
+local GATHER_STEPS = { { 25, "orange" }, { 50, "yellow" }, { 100, "green" } } -- (points above the skill asked)
+function ns.GatherColor(rank, skill)
+	if rank < skill then return "red" end
+	for _, step in ipairs(GATHER_STEPS) do
+		if rank < skill + step[1] then return step[2] end
+	end
+	return "grey"
+end
+
+-- Hovering an herb or a vein (Wanderer's label asks): for your trade of that skill line, { skill, color, word, r, g, b };
+-- nil for a trade you do not have or a node the data does not know. written: the skill the game's own line wrote, first.
+function ns.GatherTip(name, line, written)
+	local kind = KINDS[line]
+	if not (kind and type(name) == "string" and U) then return nil end
+	local job
+	for _, known in ipairs(ns.GatherJobs()) do
+		if known.kind == kind then job = known end
+	end
+	if not job then return nil end
+	AskNames()
+	local skill = tonumber(written) or SkillOfName(name, kind)
+	if not skill then return nil end
+	local color = ns.GatherColor(job.rank, skill)
+	local r, g, b = unpack(ns.SKILL_COLORS[color])
+	local word = color == "red" and L.COLOR_RED:format(skill) or L["COLOR_" .. color:upper()]
+	return { skill = skill, rank = job.rank, color = color, word = word, r = r, g = g, b = b }
+end
+
 _G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, GatherSpots = function(map) return ns.GatherSpots(map) end,
-	GatherKinds = function() return ns.GatherKinds() end, GatherZone = function(map) return ns.GatherZone(map) end }
+	GatherKinds = function() return ns.GatherKinds() end, GatherZone = function(map) return ns.GatherZone(map) end,
+	GatherTip = function(name, line, written) return ns.GatherTip(name, line, written) end }
 
 -- The setting changed: the maps draw their spots again (Wanderer Maps, when it is there).
 function ns.GatherChanged()
