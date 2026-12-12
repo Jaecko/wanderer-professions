@@ -129,6 +129,43 @@ local function AskNames()
 	for _, kind in ipairs(Data().t) do pcall(request, kind[2]) end
 end
 
+-- The continent of a zone, as the game has it (nil: none, or the game cannot say).
+local function Continent(map)
+	local types, info = Enum and Enum.UIMapType, C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+	while types and info and info.parentMapID and info.parentMapID > 0 do
+		local parent = info.parentMapID
+		info = C_Map.GetMapInfo(parent)
+		if info and info.mapType == types.Continent then return parent end
+	end
+end
+
+-- The kinds that truly grow on a zone ({ [type] = true }): the data also holds, on a zone's map, the places at its
+-- edge that are the neighbour's. One place on the zone's own land is enough. nil (nothing left out) while the game
+-- cannot say.
+local inland = {}
+local function Inland(map, nodes)
+	if inland[map] then return inland[map] end
+	local continent = Continent(map)
+	if not (continent and C_Map.GetMapInfoAtPosition and C_Map.GetMapRectOnMap) then return end
+	local left, right, top, bottom = C_Map.GetMapRectOnMap(map, continent)
+	if not (left and right and top and bottom) then return end
+	local found
+	for _, node in ipairs(nodes) do
+		if not (found and found[node[1]]) then
+			local info = C_Map.GetMapInfoAtPosition(continent, left + node[2] * (right - left), top + node[3] * (bottom - top))
+			-- (a city or a cave of the zone counts as the zone)
+			while info and info.mapID ~= map do info = info.parentMapID and C_Map.GetMapInfo(info.parentMapID) end
+			if info then
+				found = found or {}
+				found[node[1]] = true
+			end
+		end
+	end
+	-- (kept once the places are all read)
+	if found and seen[map] == nodes then inland[map] = found end
+	return found
+end
+
 -- The gathering spots of a map, for your trades: { { kind = "herb" | "ore", item, name, job, skill, x, y (0 to 1), reachable } }.
 -- reachable: your rank gathers it now; the ones a little above it only when asked for (the setting).
 function ns.GatherSpots(map)
@@ -162,11 +199,12 @@ function ns.GatherZone(map)
 	table.sort(jobs, function(a, b) return a.kind < b.kind end)
 	AskNames()
 	local types, nodes = Data().t, Nodes(map)
+	local grows = Inland(map, nodes)
 	for _, job in ipairs(jobs) do
 		local list, known = {}, {}
 		for _, node in ipairs(nodes) do
 			local kind, item, skill, label = unpack(types[node[1]])
-			if kind == job.kind then
+			if kind == job.kind and (not grows or grows[node[1]]) then
 				local name = KindName(node[1], kind, item, label)
 				local entry = known[name]
 				if not entry then
