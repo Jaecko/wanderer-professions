@@ -941,6 +941,16 @@ end
 -- The game's profession book, as its own key opens it.
 local function OpenBook()
 	if InCombatLockdown() then return W.Print(L.IN_FIGHT) end
+	-- Forever has no book frame of its own: the book is the first page of the game's professions window, which is
+	-- already up (out of sight under the workbench) while a trade is open, so its toggle would close it and the
+	-- workbench with it, leaving nothing on screen. The window is shown for sure, on its book page.
+	if not _G.ProfessionsBookFrame and _G.ShowProfessionsFrame then
+		ns.UseGameWindow()
+		U.Safe(_G.ShowProfessionsFrame)
+		local frame = _G.ProfessionsFrame
+		if frame and frame.SelectBookPage then U.Safe(frame.SelectBookPage, frame) end
+		return
+	end
 	if _G.ToggleProfessionsBook then return U.Safe(_G.ToggleProfessionsBook) end
 	if _G.ToggleSpellBook and _G.BOOKTYPE_PROFESSION then return U.Safe(_G.ToggleSpellBook, _G.BOOKTYPE_PROFESSION) end
 end

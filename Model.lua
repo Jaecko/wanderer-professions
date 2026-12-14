@@ -60,12 +60,46 @@ ns.Changed = U and U.Debounce(0.05, Tell) or function() end
 
 -- The professions --------------------------------------------------------------------------------------------
 
+-- Poisons (a rogue's class skill line, not one of GetProfessions' slots; the game opens it by casting its spell and
+-- reads it through the same trade skill UI): listed after the others when the spell is known.
+local POISONS_LINE, POISONS_SPELL, POISONS_ICON = 40, 2842, 136242
+
+local function PoisonsKnown()
+	if C_SpellBook and C_SpellBook.IsSpellKnown and Clean(Safe(C_SpellBook.IsSpellKnown, POISONS_SPELL)) then return true end
+	return IsPlayerSpell ~= nil and Clean(Safe(IsPlayerSpell, POISONS_SPELL)) == true
+end
+
+local function PoisonsEntry()
+	if not PoisonsKnown() then return nil end
+	local ui = C_TradeSkillUI
+	local info = ui and ui.GetProfessionInfoBySkillLineID and Safe(ui.GetProfessionInfoBySkillLineID, POISONS_LINE)
+	info = type(info) == "table" and info or EMPTY
+	local name = Clean(info.professionName)
+	if not name and C_Spell and C_Spell.GetSpellName then name = Clean(Safe(C_Spell.GetSpellName, POISONS_SPELL)) end
+	if not name then return nil end
+	local icon = C_Spell and C_Spell.GetSpellTexture and Clean(Safe(C_Spell.GetSpellTexture, POISONS_SPELL))
+	local rank = tonumber(Clean(info.skillLevel)) or 0
+	return { name = name, icon = icon or POISONS_ICON, rank = rank, most = tonumber(Clean(info.maxSkillLevel)) or rank,
+		line = POISONS_LINE, primary = false }
+end
+
+-- Every trade of this character: the game's slots, then Poisons.
+local function Trades()
+	local list = U.Professions()
+	for _, known in ipairs(list) do
+		if known.line == POISONS_LINE then return list end
+	end
+	local poisons = PoisonsEntry()
+	if poisons then list[#list + 1] = poisons end
+	return list
+end
+
 -- Those of this character that make something: { name, icon, rank, most, line }. withGathering: the gathering ones
 -- too, after them, marked gather (their skill on the rail; Forever gives some of them things to make, read once
 -- they are opened like the others).
 function ns.Professions(withGathering)
 	local list, gathering = {}, {}
-	for _, known in ipairs(U.Professions()) do
+	for _, known in ipairs(Trades()) do
 		if known.line and not NOTHING_TO_MAKE[known.line] then
 			list[#list + 1] = known
 		elseif known.line and withGathering then
@@ -92,7 +126,7 @@ local function OpenLine()
 	local info = Safe(ui.GetBaseProfessionInfo)
 	if type(info) ~= "table" then return nil end
 	local name, line = Clean(info.professionName), Clean(info.professionID)
-	for _, known in ipairs(U.Professions()) do
+	for _, known in ipairs(Trades()) do
 		if (line and known.line == line) or known.name == name then return known.line or line end
 	end
 	return nil
@@ -620,6 +654,11 @@ end
 function ns.OpenProfession(line)
 	if InCombatLockdown() then return false end
 	local ui = C_TradeSkillUI
+	if line == POISONS_LINE and _G.CastSpellByID then
+		-- (the game opens Poisons as it opens every trade, by casting its spell)
+		Safe(_G.CastSpellByID, POISONS_SPELL)
+		return true
+	end
 	return ui and ui.OpenTradeSkill and Safe(ui.OpenTradeSkill, line) ~= false or false
 end
 
@@ -639,7 +678,7 @@ function ns.Dump()
 	local frame = _G.ProfessionsFrame
 	if frame then out.frameShown = frame:IsShown() and true or false end
 	out.professions = {}
-	for _, known in ipairs(U.Professions()) do
+	for _, known in ipairs(Trades()) do
 		local line = known.line
 		local book = line and DB().seen[line]
 		local read, learned = 0, 0
