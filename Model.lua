@@ -557,7 +557,11 @@ end
 
 -- Interrupted (you moved, a fight): what remains stays asked, one click starts it again.
 function ns.CraftStopped(spell)
-	if run and spell == run.id then EndRun(false) end
+	if not (run and spell == run.id) then return end
+	-- (a cast asked while another is under way fails too, "action in progress": the game goes on, so does the series;
+	-- the values may be hidden, a answer that is not nil is enough)
+	if (UnitCastingInfo and Safe(UnitCastingInfo, "player") ~= nil) or (UnitChannelInfo and Safe(UnitChannelInfo, "player") ~= nil) then return end
+	EndRun(false)
 end
 
 -- Asks the game to stop after the craft under way.
