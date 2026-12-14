@@ -1172,6 +1172,7 @@ local function BuildList()
 	rows:SetScript("OnMouseWheel", function(_, delta)
 		offset = offset - delta * 2
 		ns.Draw()
+		if Skin.RefreshHover then Skin.RefreshHover(rows) end
 	end)
 	ui.rows = rows
 	ui.scroll = Skin.ScrollBar(window, function(value)
