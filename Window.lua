@@ -401,6 +401,8 @@ local function PickProfession(line)
 	ns.Draw()
 end
 
+ns.PickProfession = PickProfession
+
 -- Forgetting a profession: a card of one row (right click on its icon, or the heading's "..."), then the question.
 local function AskForget(known)
 	local text = L.FORGET_ASK:format(known.name) .. "\n\n" .. Skin.Colorize(L.FORGET_LOST:format(known.rank or 0), "bad")
@@ -414,6 +416,8 @@ local function ProfessionCard(owner, known, atCursor)
 	Skin.ActionCard(owner, { title = known.name, atCursor = atCursor, rows = {
 		{ text = L.FORGET, glyph = "close", role = "bad", onClick = function() AskForget(known) end } } })
 end
+
+ns.ForgetCard = ProfessionCard
 
 local function RailButton(index)
 	local button = ui.rail[index]
@@ -957,59 +961,9 @@ local function DrawHero(recipe, rank)
 	DrawModel(recipe)
 end
 
--- The game's window really in front of the player: shown, opaque, not sent far away.
-local FAR = 5000 -- (an offset beyond is never a place on the screen, as the kit counts)
-local function InFront(frame)
-	if not (frame and frame:IsShown()) then return false end
-	local alpha = U.Clean(U.Safe(frame.GetAlpha, frame))
-	local x = U.Clean(select(4, U.Safe(frame.GetPoint, frame, 1)))
-	return (type(alpha) ~= "number" or alpha > 0.05) and not (type(x) == "number" and math.abs(x) > FAR)
-end
-
--- The game's own toggle, only for a window that is not up (on a window already shown it would close it).
-local function ToggleBook()
-	local frame = _G.ProfessionsFrame
-	if frame and frame:IsShown() then return end
-	if _G.ToggleProfessionsBook then return U.Safe(_G.ToggleProfessionsBook) end
-	if _G.ToggleSpellBook and _G.BOOKTYPE_PROFESSION then return U.Safe(_G.ToggleSpellBook, _G.BOOKTYPE_PROFESSION) end
-end
-
-local function BookPage()
-	local frame = _G.ProfessionsFrame
-	if frame and frame.SelectBookPage then U.Safe(frame.SelectBookPage, frame) end
-end
-
--- The game's profession book, as its own key opens it.
-local function OpenBook()
-	if InCombatLockdown() then return W.Print(L.IN_FIGHT) end
-	-- (a client with a book frame of its own: its toggle, as the key does)
-	if _G.ProfessionsBookFrame or not _G.ShowProfessionsFrame then
-		if _G.ToggleProfessionsBook then return U.Safe(_G.ToggleProfessionsBook) end
-		if _G.ToggleSpellBook and _G.BOOKTYPE_PROFESSION then return U.Safe(_G.ToggleSpellBook, _G.BOOKTYPE_PROFESSION) end
-		return
-	end
-	-- Forever has no book frame of its own: the book is the first page of the game's professions window, which is
-	-- already up (out of sight under the workbench) while a trade is open, so its toggle would close it and the
-	-- workbench with it, leaving nothing on screen. The window is shown for sure, on its book page; and if it is
-	-- still not in front, the game's own toggle, then the workbench again: never an empty screen.
-	ns.UseGameWindow()
-	U.Safe(_G.ShowProfessionsFrame)
-	BookPage()
-	if not InFront(_G.ProfessionsFrame) then
-		ToggleBook()
-		BookPage()
-	end
-	C_Timer.After(0.3, function()
-		if mode ~= "game" or InFront(_G.ProfessionsFrame) then return end
-		if placeGame then placeGame() end
-		if InFront(_G.ProfessionsFrame) then return end
-		ns.UseWorkbench()
-		W.Print(L.BOOK_FAILED)
-	end)
-end
-
 local function DrawHeading(profession)
-	ui.heading:SetShown(profession ~= nil)
+	-- (the book page has its own title: no profession's heading over it)
+	ui.heading:SetShown(profession ~= nil and ns.CurrentPage() ~= "book")
 	if not profession then return end
 	local list = ns.Recipes(current) or {}
 	local known = 0
@@ -1028,18 +982,12 @@ local function DrawHeading(profession)
 	end
 	ui.art:SetTexture(profession.icon)
 	ui.gameButton:SetShown(atBench)
-	ui.bookButton:ClearAllPoints()
-	if atBench then
-		ui.bookButton:SetPoint("RIGHT", ui.gameButton, "LEFT", -6, 0)
-	else
-		ui.bookButton:SetPoint("TOPRIGHT", window, "TOPRIGHT", -62, ButtonTop())
-	end
-	ui.bookButton:SetShown(_G.ToggleProfessionsBook ~= nil or (_G.ToggleSpellBook ~= nil and _G.BOOKTYPE_PROFESSION ~= nil))
 	if ui.more then
 		ui.more:ClearAllPoints()
-		ui.more:SetPoint("RIGHT", ui.bookButton, "LEFT", -6, 0)
+		if atBench then ui.more:SetPoint("RIGHT", ui.gameButton, "LEFT", -6, 0)
+		else ui.more:SetPoint("TOPRIGHT", window, "TOPRIGHT", -62, ButtonTop()) end
 		ui.more.known = profession
-		ui.more:SetShown(ns.CanForget(profession))
+		ui.more:SetShown(ns.CanForget(profession) and ns.CurrentPage() ~= "book")
 	end
 end
 
@@ -1687,9 +1635,6 @@ local function BuildHeading()
 	ui.heading = heading
 	ui.gameButton = Skin.SmallButton(window, L.GAME_WINDOW, function() ns.UseGameWindow() end, L.GAME_WINDOW_DESC)
 	ui.gameButton:SetPoint("TOPRIGHT", window, "TOPRIGHT", -62, ButtonTop())
-	-- The game's profession book (Find Herbs, Find Minerals, unlearn): the professions key opens the workbench now.
-	ui.bookButton = Skin.SmallButton(window, L.PROFESSION_BOOK, OpenBook, L.PROFESSION_BOOK_DESC)
-	ui.bookButton:SetPoint("TOPRIGHT", window, "TOPRIGHT", -62, ButtonTop())
 	-- The quiet "..." of the profession shown: forgetting it, for those who look there (its icon's right click too).
 	if Skin.RowMore and Skin.ActionCard then
 		ui.more = Skin.RowMore(window, function() ProfessionCard(ui.more, ui.more.known) end, nil, nil,
@@ -1798,6 +1743,7 @@ local function Arrive()
 	end
 	current = line
 	ns.DB().last = line
+	if ns.CurrentPage() == "book" then ns.SetPage(nil) end -- (opened for a trade: its page)
 	if mode == "wanderer" and (Replaces() or fromBench) then
 		ns.UseWorkbench()
 	else
@@ -1833,8 +1779,9 @@ end
 function ns.Open()
 	if not ns.On() then return SayOff() end
 	if not window then Create() end
+	-- (no trade open: the book of your professions, the page that opens the workbench)
+	if not atBench then ns.SetPage("book") end
 	window:Show()
-	if not atBench and current and Replaces() then PickProfession(current) end
 end
 
 ns.Window = function() return window end -- (tests)

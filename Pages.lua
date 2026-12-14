@@ -14,7 +14,7 @@ local ROW_HEIGHT = (Skin and rawget(Skin, "ROW") or { rich = 54 }).rich
 local LIST_TOP = 72
 local MOST_RESULTS = 100
 local EMPTY = {}
-local ICONS = { favor = "Interface\\Icons\\INV_Misc_Coin_02", people = "Interface\\Icons\\INV_Misc_GroupLooking",
+local ICONS = { book = "Interface\\Icons\\INV_Misc_Book_09", favor = "Interface\\Icons\\INV_Misc_Coin_02", people = "Interface\\Icons\\INV_Misc_GroupLooking",
 	camp = "Interface\\Icons\\Spell_Fire_Fire", writs = "Interface\\Icons\\INV_Scroll_03", specs = "Interface\\Icons\\INV_Misc_Book_11" }
 ns.PAGE_ICONS = ICONS
 
@@ -379,7 +379,7 @@ end
 
 -- Which pages the rail shows for this profession (a page with nothing behind it is not offered).
 function ns.PagesFor(line)
-	local list = { "favor", "people" }
+	local list = { "book", "favor", "people" }
 	if next(ns.PROF_CAMP or EMPTY) then list[#list + 1] = "camp" end
 	if next(ns.PROF_WRITS or EMPTY) then list[#list + 1] = "writs" end
 	if ns.PROF_SPECS and ns.PROF_SPECS[line] and ns.PROF_SPECS[line][1] then list[#list + 1] = "specs" end
@@ -397,7 +397,8 @@ end
 
 -- The page in the frame given (made the first time); nil hides it.
 function ns.DrawPage(parent, left, top, right, bottom)
-	if not page then
+	ns.DrawBook(parent, left, top, right, bottom, page == "book")
+	if not page or page == "book" then
 		if widgets then widgets.frame:Hide() end
 		return
 	end

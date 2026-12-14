@@ -97,6 +97,9 @@ local function Trades()
 	return list
 end
 
+-- (the book page reads them in the game's order, every one)
+function ns.Trades() return Trades() end
+
 -- Those of this character that make something: { name, icon, rank, most, line }. withGathering: the gathering ones
 -- too, after them, marked gather (their skill on the rail; Forever gives some of them things to make, read once
 -- they are opened like the others).
