@@ -189,4 +189,12 @@ ns.LOCALES.koKR = {
 	ENCHANT_TARGET_FIRST = "먼저 마법부여할 아이템을 선택하세요.",
 	ENCHANT_WORN = "착용 중",
 	ENCHANT_BAGS = "가방 안",
+	BOOK_FAILED = "게임의 전문 기술 책이 열리지 않았습니다. 작업대로 돌아왔습니다.",
+	FORGET = "이 전문 기술 포기",
+	FORGET_ASK = "%s을(를) 포기하시겠습니까?",
+	FORGET_LOST = "숙련도(%d)와 이 전문 기술에서 아는 모든 제조법이 영원히 사라집니다. 되돌릴 수 없습니다.",
+	FORGET_REFUSED = "게임이 이 전문 기술 포기를 거부했습니다.",
+	FORGOTTEN = "전문 기술 포기: %s.",
+	PROFESSION_MORE = "이 전문 기술의 추가 동작 (아이콘 오른쪽 클릭도 가능)",
+	PROFESSION_MORE_PAD = "이 전문 기술의 추가 동작 (아이콘의 위쪽 버튼도 가능)",
 }

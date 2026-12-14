@@ -189,4 +189,12 @@ ns.LOCALES.deDE = {
 	ENCHANT_TARGET_FIRST = "Wähle zuerst den zu verzaubernden Gegenstand.",
 	ENCHANT_WORN = "An dir",
 	ENCHANT_BAGS = "In deinen Taschen",
+	BOOK_FAILED = "Das Berufsbuch des Spiels ließ sich nicht öffnen. Die Werkbank ist wieder da.",
+	FORGET = "Diesen Beruf verlernen",
+	FORGET_ASK = "%s verlernen?",
+	FORGET_LOST = "Dein Fertigkeitswert (%d) und alle Rezepte, die du darin kennst, gehen endgültig verloren. Das lässt sich nicht rückgängig machen.",
+	FORGET_REFUSED = "Das Spiel hat das Verlernen dieses Berufs abgelehnt.",
+	FORGOTTEN = "Beruf verlernt: %s.",
+	PROFESSION_MORE = "Mehr zu diesem Beruf (Rechtsklick auf sein Symbol geht auch)",
+	PROFESSION_MORE_PAD = "Mehr zu diesem Beruf (die obere Taste auf seinem Symbol geht auch)",
 }

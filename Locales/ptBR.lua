@@ -189,4 +189,12 @@ ns.LOCALES.ptBR = {
 	ENCHANT_TARGET_FIRST = "Escolha primeiro o item a encantar.",
 	ENCHANT_WORN = "Equipados",
 	ENCHANT_BAGS = "Nas suas bolsas",
+	BOOK_FAILED = "O livro de profissões do jogo não abriu. A bancada voltou.",
+	FORGET = "Esquecer esta profissão",
+	FORGET_ASK = "Esquecer %s?",
+	FORGET_LOST = "Sua habilidade (%d) e todas as receitas que você conhece nela são perdidas para sempre. Não dá para desfazer.",
+	FORGET_REFUSED = "O jogo recusou esquecer esta profissão.",
+	FORGOTTEN = "Profissão esquecida: %s.",
+	PROFESSION_MORE = "Mais sobre esta profissão (clique direito no ícone também)",
+	PROFESSION_MORE_PAD = "Mais sobre esta profissão (o botão superior no ícone também)",
 }

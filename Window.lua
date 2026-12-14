@@ -401,6 +401,20 @@ local function PickProfession(line)
 	ns.Draw()
 end
 
+-- Forgetting a profession: a card of one row (right click on its icon, or the heading's "..."), then the question.
+local function AskForget(known)
+	local text = L.FORGET_ASK:format(known.name) .. "\n\n" .. Skin.Colorize(L.FORGET_LOST:format(known.rank or 0), "bad")
+	Skin.Ask(text, function()
+		if not ns.Forget(known.line) then W.Print(InCombatLockdown() and L.IN_FIGHT or L.FORGET_REFUSED) end
+	end)
+end
+
+local function ProfessionCard(owner, known, atCursor)
+	if not (Skin.ActionCard and Skin.Ask and ns.CanForget(known)) then return end
+	Skin.ActionCard(owner, { title = known.name, atCursor = atCursor, rows = {
+		{ text = L.FORGET, glyph = "close", role = "bad", onClick = function() AskForget(known) end } } })
+end
+
 local function RailButton(index)
 	local button = ui.rail[index]
 	if button then return button end
@@ -414,7 +428,11 @@ local function RailButton(index)
 	button.mark = Skin.Rule(button, true, 1)
 	button.mark:SetPoint("TOPLEFT", -4, -4)
 	button.mark:SetPoint("BOTTOMLEFT", -4, 16)
-	button:SetScript("OnClick", function(self) PickProfession(self.profession.line) end)
+	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	button:SetScript("OnClick", function(self, mouse)
+		if mouse == "RightButton" then return ProfessionCard(self, self.profession, true) end
+		PickProfession(self.profession.line)
+	end)
 	Skin.Tooltip(button, function()
 		local known = button.profession
 		return known and { known.name, L.SKILL:format(known.rank, known.most) } or ""
@@ -485,6 +503,7 @@ local function DrawRail(list)
 			if known then
 				local here = known.line == current
 				button.profession = known
+				button.padRight = ns.CanForget(known) or nil -- (the controller's top button: its card)
 				button.icon:SetTexture(known.icon)
 				button.icon:SetDesaturated(not here)
 				local onBench = here and not ns.CurrentPage()
@@ -938,21 +957,55 @@ local function DrawHero(recipe, rank)
 	DrawModel(recipe)
 end
 
+-- The game's window really in front of the player: shown, opaque, not sent far away.
+local FAR = 5000 -- (an offset beyond is never a place on the screen, as the kit counts)
+local function InFront(frame)
+	if not (frame and frame:IsShown()) then return false end
+	local alpha = U.Clean(U.Safe(frame.GetAlpha, frame))
+	local x = U.Clean(select(4, U.Safe(frame.GetPoint, frame, 1)))
+	return (type(alpha) ~= "number" or alpha > 0.05) and not (type(x) == "number" and math.abs(x) > FAR)
+end
+
+-- The game's own toggle, only for a window that is not up (on a window already shown it would close it).
+local function ToggleBook()
+	local frame = _G.ProfessionsFrame
+	if frame and frame:IsShown() then return end
+	if _G.ToggleProfessionsBook then return U.Safe(_G.ToggleProfessionsBook) end
+	if _G.ToggleSpellBook and _G.BOOKTYPE_PROFESSION then return U.Safe(_G.ToggleSpellBook, _G.BOOKTYPE_PROFESSION) end
+end
+
+local function BookPage()
+	local frame = _G.ProfessionsFrame
+	if frame and frame.SelectBookPage then U.Safe(frame.SelectBookPage, frame) end
+end
+
 -- The game's profession book, as its own key opens it.
 local function OpenBook()
 	if InCombatLockdown() then return W.Print(L.IN_FIGHT) end
-	-- Forever has no book frame of its own: the book is the first page of the game's professions window, which is
-	-- already up (out of sight under the workbench) while a trade is open, so its toggle would close it and the
-	-- workbench with it, leaving nothing on screen. The window is shown for sure, on its book page.
-	if not _G.ProfessionsBookFrame and _G.ShowProfessionsFrame then
-		ns.UseGameWindow()
-		U.Safe(_G.ShowProfessionsFrame)
-		local frame = _G.ProfessionsFrame
-		if frame and frame.SelectBookPage then U.Safe(frame.SelectBookPage, frame) end
+	-- (a client with a book frame of its own: its toggle, as the key does)
+	if _G.ProfessionsBookFrame or not _G.ShowProfessionsFrame then
+		if _G.ToggleProfessionsBook then return U.Safe(_G.ToggleProfessionsBook) end
+		if _G.ToggleSpellBook and _G.BOOKTYPE_PROFESSION then return U.Safe(_G.ToggleSpellBook, _G.BOOKTYPE_PROFESSION) end
 		return
 	end
-	if _G.ToggleProfessionsBook then return U.Safe(_G.ToggleProfessionsBook) end
-	if _G.ToggleSpellBook and _G.BOOKTYPE_PROFESSION then return U.Safe(_G.ToggleSpellBook, _G.BOOKTYPE_PROFESSION) end
+	-- Forever has no book frame of its own: the book is the first page of the game's professions window, which is
+	-- already up (out of sight under the workbench) while a trade is open, so its toggle would close it and the
+	-- workbench with it, leaving nothing on screen. The window is shown for sure, on its book page; and if it is
+	-- still not in front, the game's own toggle, then the workbench again: never an empty screen.
+	ns.UseGameWindow()
+	U.Safe(_G.ShowProfessionsFrame)
+	BookPage()
+	if not InFront(_G.ProfessionsFrame) then
+		ToggleBook()
+		BookPage()
+	end
+	C_Timer.After(0.3, function()
+		if mode ~= "game" or InFront(_G.ProfessionsFrame) then return end
+		if placeGame then placeGame() end
+		if InFront(_G.ProfessionsFrame) then return end
+		ns.UseWorkbench()
+		W.Print(L.BOOK_FAILED)
+	end)
 end
 
 local function DrawHeading(profession)
@@ -982,6 +1035,12 @@ local function DrawHeading(profession)
 		ui.bookButton:SetPoint("TOPRIGHT", window, "TOPRIGHT", -62, ButtonTop())
 	end
 	ui.bookButton:SetShown(_G.ToggleProfessionsBook ~= nil or (_G.ToggleSpellBook ~= nil and _G.BOOKTYPE_PROFESSION ~= nil))
+	if ui.more then
+		ui.more:ClearAllPoints()
+		ui.more:SetPoint("RIGHT", ui.bookButton, "LEFT", -6, 0)
+		ui.more.known = profession
+		ui.more:SetShown(ns.CanForget(profession))
+	end
 end
 
 -- All of it, from what is known now.
@@ -1038,7 +1097,7 @@ function ns.Draw()
 	local short = DrawCards(recipe)
 	DrawTree(recipe)
 	ui.treeToggle:SetLabel(showTree and L.CARDS or L.TREE)
-	ui.guildAsk:SetShown(ns.Settings().guild and true or false)
+	ui.guildAsk:SetShown(ns.Settings().guild and ns.ForOthers(recipe.line) and true or false)
 	ui.toShopping:SetShown(short and recipe.learned and ns.Auction() ~= nil)
 	DrawActions(recipe, can)
 	DrawSuggestions(recipe)
@@ -1631,6 +1690,12 @@ local function BuildHeading()
 	-- The game's profession book (Find Herbs, Find Minerals, unlearn): the professions key opens the workbench now.
 	ui.bookButton = Skin.SmallButton(window, L.PROFESSION_BOOK, OpenBook, L.PROFESSION_BOOK_DESC)
 	ui.bookButton:SetPoint("TOPRIGHT", window, "TOPRIGHT", -62, ButtonTop())
+	-- The quiet "..." of the profession shown: forgetting it, for those who look there (its icon's right click too).
+	if Skin.RowMore and Skin.ActionCard then
+		ui.more = Skin.RowMore(window, function() ProfessionCard(ui.more, ui.more.known) end, nil, nil,
+			{ manual = true, below = true, tip = L.PROFESSION_MORE, tipPad = L.PROFESSION_MORE_PAD })
+		ui.more:Hide()
+	end
 end
 
 local function Create()
@@ -1809,7 +1874,11 @@ local function OnEvent(_, event, unit, second, spell, fourth)
 	-- (always: the game's window must come back even when the addon was switched off meanwhile)
 	if event == "TRADE_SKILL_CLOSE" then return Leave() end
 	if event == "UPDATE_BINDINGS" or event == "PLAYER_ENTERING_WORLD" then return PlaceProfessionKey() end
-	if event == "SKILL_LINES_CHANGED" then PlaceProfessionKey() end
+	if event == "SKILL_LINES_CHANGED" then
+		PlaceProfessionKey()
+		if ns.On() then ns.SkillsChanged() end
+	end
+	if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then return ns.ForgetBlocked(unit, second) end
 	if not ns.On() then return end
 	if event == "CHAT_MSG_ADDON" then return ns.OnGuildMessage(unit, second, spell, fourth) end
 	if event == "UNIT_SPELLCAST_START" then return ns.CraftStarted(U.Clean(spell)) end
@@ -1911,8 +1980,8 @@ function ns.Init()
 	if W.OnCharacterForgotten then W.OnCharacterForgotten(ns.ForgetCharacter) end
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
-		"NEW_RECIPE_LEARNED", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "MERCHANT_SHOW", "MERCHANT_UPDATE", "CHAT_MSG_ADDON", "UPDATE_BINDINGS", "PLAYER_ENTERING_WORLD" }) do
-		events:RegisterEvent(event)
+		"NEW_RECIPE_LEARNED", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "MERCHANT_SHOW", "MERCHANT_UPDATE", "CHAT_MSG_ADDON", "UPDATE_BINDINGS", "PLAYER_ENTERING_WORLD", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+		pcall(events.RegisterEvent, events, event)
 	end
 	for _, event in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED" }) do
 		events:RegisterUnitEvent(event, "player")

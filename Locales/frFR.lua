@@ -189,4 +189,12 @@ ns.LOCALES.frFR = {
 	ENCHANT_TARGET_FIRST = "Choisissez d'abord l'objet à enchanter.",
 	ENCHANT_WORN = "Sur vous",
 	ENCHANT_BAGS = "Dans vos sacs",
+	BOOK_FAILED = "Le livre des métiers du jeu ne s'est pas ouvert. L'établi est de retour.",
+	FORGET = "Oublier ce métier",
+	FORGET_ASK = "Oublier %s ?",
+	FORGET_LOST = "Votre niveau (%d) et toutes les recettes que vous y connaissez sont perdus pour de bon. Cette action est irréversible.",
+	FORGET_REFUSED = "Le jeu a refusé d'oublier ce métier.",
+	FORGOTTEN = "Métier oublié : %s.",
+	PROFESSION_MORE = "Plus d'actions pour ce métier (clic droit sur son icône aussi)",
+	PROFESSION_MORE_PAD = "Plus d'actions pour ce métier (le bouton du haut sur son icône aussi)",
 }

@@ -189,4 +189,12 @@ ns.LOCALES.zhCN = {
 	ENCHANT_TARGET_FIRST = "请先选择要附魔的物品。",
 	ENCHANT_WORN = "身上",
 	ENCHANT_BAGS = "背包中",
+	BOOK_FAILED = "游戏的专业技能书无法打开。已回到工作台。",
+	FORGET = "放弃此专业",
+	FORGET_ASK = "放弃%s？",
+	FORGET_LOST = "你的技能（%d）和你在其中学会的所有配方将永久丢失，无法撤销。",
+	FORGET_REFUSED = "游戏拒绝放弃此专业。",
+	FORGOTTEN = "已放弃专业：%s。",
+	PROFESSION_MORE = "此专业的更多操作（右键点击其图标也可以）",
+	PROFESSION_MORE_PAD = "此专业的更多操作（图标上的顶部按钮也可以）",
 }

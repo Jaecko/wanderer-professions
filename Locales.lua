@@ -193,6 +193,14 @@ local LOCALES = {
 		ENCHANT_TARGET_FIRST = "Choose the item to enchant first.",
 		ENCHANT_WORN = "On you",
 		ENCHANT_BAGS = "In your bags",
+		BOOK_FAILED = "The game's profession book would not open. The workbench is back.",
+		FORGET = "Forget this profession",
+		FORGET_ASK = "Forget %s?",
+		FORGET_LOST = "Your skill (%d) and every recipe you know in it are lost for good. This cannot be undone.",
+		FORGET_REFUSED = "The game refused to forget this profession.",
+		FORGOTTEN = "Profession forgotten: %s.",
+		PROFESSION_MORE = "More about this profession (a right click on its icon too)",
+		PROFESSION_MORE_PAD = "More about this profession (the top button on its icon too)",
 	},
 }
 ns.LOCALES = LOCALES

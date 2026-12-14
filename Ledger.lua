@@ -37,6 +37,9 @@ end
 
 function ns.ForgetCharacter(key) Account().characters[key] = nil end
 
+-- A profession forgotten: what was kept of it for this character goes.
+function ns.ForgetLine(line) Mine().lines[line] = nil end
+
 -- A character forgets nothing by opening one profession: only this line is written again.
 function ns.RecordRead(line, book)
 	local mine = Mine()
@@ -130,7 +133,7 @@ end
 
 -- The next rank of a profession at its ceiling: { name, skill, level, ready } (nil: nothing above).
 function ns.NextRank(profession)
-	local rank = NEXT_RANKS[profession.most]
+	local rank = not profession.noRank and NEXT_RANKS[profession.most]
 	if not rank then return nil end
 	local level = Clean(Safe(UnitLevel, "player")) or 0
 	return { name = L[rank.word], skill = rank.skill, level = rank.level, ready = profession.rank >= rank.skill and level >= rank.level }

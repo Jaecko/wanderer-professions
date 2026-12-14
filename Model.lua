@@ -80,8 +80,11 @@ local function PoisonsEntry()
 	local icon = C_Spell and C_Spell.GetSpellTexture and Clean(Safe(C_Spell.GetSpellTexture, POISONS_SPELL))
 	local rank = tonumber(Clean(info.skillLevel)) or 0
 	return { name = name, icon = icon or POISONS_ICON, rank = rank, most = tonumber(Clean(info.maxSkillLevel)) or rank,
-		line = POISONS_LINE, primary = false }
+		line = POISONS_LINE, primary = false, noRank = true }
 end
+
+-- Poisons is made for yourself only: nobody can be asked for it, and it has no ranks above (no next rank to train).
+function ns.ForOthers(line) return line ~= POISONS_LINE end
 
 -- Every trade of this character: the game's slots, then Poisons.
 local function Trades()
@@ -660,6 +663,64 @@ function ns.OpenProfession(line)
 		return true
 	end
 	return ui and ui.OpenTradeSkill and Safe(ui.OpenTradeSkill, line) ~= false or false
+end
+
+-- Forgetting a profession ------------------------------------------------------------------------------------
+-- Only the two main professions can be forgotten (the game's book offers it nowhere else): never Poisons, a class
+-- skill, nor the secondary ones. The game's own call, from the player's click; if the game refuses it to an addon
+-- (heard as ADDON_ACTION_BLOCKED), its own question is shown instead, which does it from the game's side.
+function ns.CanForget(known)
+	return type(known) == "table" and known.primary == true and known.line ~= nil and known.line ~= POISONS_LINE
+end
+
+local forgetting -- { line, name, time, fallback }
+
+local function GamePopup()
+	local dialogs = _G.StaticPopupDialogs
+	if not (dialogs and _G.StaticPopup_Show and forgetting) then return false end
+	local name = U.UsingPad and U.UsingPad() and dialogs.UNLEARN_SKILL_GAMEPAD and "UNLEARN_SKILL_GAMEPAD" or "UNLEARN_SKILL"
+	if not dialogs[name] then return false end
+	forgetting.fallback = true
+	Safe(_G.StaticPopup_Show, name, forgetting.name, nil, forgetting.line)
+	return true
+end
+
+function ns.Forget(line)
+	local known = ns.Profession(line, true)
+	if InCombatLockdown() or not ns.CanForget(known) then return false end
+	local api = C_SkillInfo and C_SkillInfo.AbandonSkill
+	if not api then return false end
+	-- (the trade open for it goes first, as the game's own window does)
+	if live == line then ns.CloseProfession() end
+	forgetting = { line = line, name = known.name, time = GetTime() }
+	if not pcall(api, line) then GamePopup() end
+	return true
+end
+
+-- The game dropped a call of ours just after it was made: its own question takes over.
+function ns.ForgetBlocked(addon, action)
+	if not forgetting or forgetting.fallback or GetTime() - forgetting.time > 2 then return end
+	if addon ~= "WandererProfessions" and addon ~= "Wanderer" then return end
+	if type(action) == "string" and action ~= "" and not action:find("AbandonSkill", 1, true) and not action:find("UNKNOWN", 1, true) then return end
+	GamePopup()
+end
+
+-- The skills changed: a profession forgotten is gone from what this character kept, and the window follows.
+function ns.SkillsChanged()
+	local asked = forgetting
+	if asked and not ns.Profession(asked.line, true) then
+		forgetting = nil
+		local db = DB()
+		db.seen[asked.line], lists[asked.line], checked[asked.line] = nil, nil, nil
+		for index = #db.queue, 1, -1 do
+			if db.queue[index].line == asked.line then table.remove(db.queue, index) end
+		end
+		if db.last == asked.line then db.last = nil end
+		ns.ForgetMakers()
+		ns.ForgetLine(asked.line)
+		W.Print(L.FORGOTTEN:format(asked.name))
+	end
+	ns.Changed()
 end
 
 function ns.CloseProfession()

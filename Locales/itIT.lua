@@ -189,4 +189,12 @@ ns.LOCALES.itIT = {
 	ENCHANT_TARGET_FIRST = "Scegli prima l'oggetto da incantare.",
 	ENCHANT_WORN = "Indossati",
 	ENCHANT_BAGS = "Nelle tue borse",
+	BOOK_FAILED = "Il libro delle professioni del gioco non si è aperto. Il banco di lavoro è tornato.",
+	FORGET = "Dimentica questa professione",
+	FORGET_ASK = "Dimenticare %s?",
+	FORGET_LOST = "La tua abilità (%d) e tutte le ricette che conosci vengono perse per sempre. Non si può annullare.",
+	FORGET_REFUSED = "Il gioco ha rifiutato di dimenticare questa professione.",
+	FORGOTTEN = "Professione dimenticata: %s.",
+	PROFESSION_MORE = "Altro su questa professione (anche clic destro sulla sua icona)",
+	PROFESSION_MORE_PAD = "Altro su questa professione (anche il tasto superiore sulla sua icona)",
 }
