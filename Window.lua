@@ -1312,11 +1312,14 @@ local function PickerSquare(index)
 	light:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
 	light:SetBlendMode("ADD")
 	square:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if GameTooltip.SetItemByGUID then GameTooltip:SetItemByGUID(self.guid) end
-		GameTooltip:Show()
+		if Skin.ShowGameTip then
+			Skin.ShowGameTip(self, function(tip)
+				if not tip.SetItemByGUID then return false end
+				tip:SetItemByGUID(self.guid)
+			end, "ANCHOR_RIGHT")
+		end
 	end)
-	square:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	square:SetScript("OnLeave", function(self) Skin.HideTip(self) end)
 	square:SetScript("OnClick", function(self)
 		Skin.Play("click")
 		targets[picker.recipe] = self.guid
@@ -1474,18 +1477,17 @@ local function BuildActions(stage)
 		self.hover:Show()
 		local recipe = Selected()
 		local guid = recipe and targets[recipe.id]
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		if guid and ns.TargetInfo(guid) and GameTooltip.SetItemByGUID then
-			GameTooltip:SetItemByGUID(guid)
-		else
-			GameTooltip:AddLine(L.ENCHANT_TARGET, 1, 0.82, 0)
-			GameTooltip:AddLine(L.ENCHANT_TARGET_DESC, 1, 1, 1, true)
+		local shown = guid and ns.TargetInfo(guid) and Skin.ShowGameTip and Skin.ShowGameTip(self, function(tip)
+			if not tip.SetItemByGUID then return false end
+			tip:SetItemByGUID(guid)
+		end, "ANCHOR_TOP")
+		if not shown then
+			Skin.ShowTip(self, { { L.ENCHANT_TARGET, 1, 0.82, 0 }, { L.ENCHANT_TARGET_DESC, 1, 1, 1 } }, "ANCHOR_TOP")
 		end
-		GameTooltip:Show()
 	end)
 	ui.target:SetScript("OnLeave", function(self)
 		self.hover:Hide()
-		GameTooltip:Hide()
+		Skin.HideTip(self)
 	end)
 	ui.target:SetScript("OnClick", function(self)
 		local recipe = Selected()
