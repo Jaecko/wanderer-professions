@@ -664,13 +664,16 @@ end
 function ns.OpenProfession(line)
 	if InCombatLockdown() then return false end
 	local ui = C_TradeSkillUI
-	if line == POISONS_LINE and _G.CastSpellByID then
-		-- (the game opens Poisons as it opens every trade, by casting its spell)
-		Safe(_G.CastSpellByID, POISONS_SPELL)
-		return true
+	-- (Poisons: the game opens it by casting its spell, which a click of ours may not do: the book page has a secure
+	-- button for that spell. Here only the game's own call is tried, and it is told whether anything opened)
+	if line == POISONS_LINE then
+		return ui and ui.OpenTradeSkill and Safe(ui.OpenTradeSkill, line) == true or false
 	end
 	return ui and ui.OpenTradeSkill and Safe(ui.OpenTradeSkill, line) ~= false or false
 end
+
+-- The spell that opens Poisons, for a secure button of the book page: nil for any other line.
+function ns.OpeningSpell(line) return line == POISONS_LINE and POISONS_SPELL or nil end
 
 -- Forgetting a profession ------------------------------------------------------------------------------------
 -- Only the two main professions can be forgotten (the game's book offers it nowhere else): never Poisons, a class

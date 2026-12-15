@@ -1849,8 +1849,8 @@ end
 
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
-	-- (built on Wanderer's API 16: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 16 then return W.Print(L.NEEDS_WANDERER) end
+	-- (built on Wanderer's API 28 (Skin.AsideGameWindow): an older Wanderer is only asked to update, nothing of it is called)
+	if (W.API or 1) < 28 then return W.Print(L.NEEDS_WANDERER) end
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	if W and W.Skin and W.Skin.PadStandIn then
 		W.Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",

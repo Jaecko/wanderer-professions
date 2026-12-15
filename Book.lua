@@ -21,7 +21,8 @@ local SPELL, SPELL_GAP = 38, 6
 local MOST_ROWS, MOST_SPELLS = 8, 6
 local BAR_WIDTH = 240
 
-local frame
+local frame, page
+local carrier -- the secure buttons' own parent (see Carrier)
 local drawn -- what the buttons were set for: a signature of the professions and spells shown
 
 local function Bank() return Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0 end
@@ -73,7 +74,11 @@ function ns.BookEntries()
 	for _, known in ipairs(ns.Trades()) do
 		local group = known.primary and "main" or (known.noRank and "class" or "second")
 		local list = groups[group]
-		list[#list + 1] = { known = known, spells = by[known.line] or EMPTY, group = group }
+		local spells = by[known.line]
+		local opening = not spells and ns.OpeningSpell(known.line)
+		-- (Poisons has no place in the game's slots: its own spell, the one that opens it, is its button)
+		if opening then spells = { { id = opening, name = known.name, icon = known.icon } } end
+		list[#list + 1] = { known = known, spells = spells or EMPTY, group = group }
 	end
 	local all = {}
 	for _, group in ipairs({ "main", "second", "class" }) do
@@ -149,13 +154,73 @@ local function PickUp(id)
 	if _G.PickupSpell then return _G.PickupSpell(id) end
 end
 
+-- The secure buttons are not children of the window: a protected child makes the window and the page protected too
+-- (no showing, hiding or moving them in a fight, ADDON_ACTION_BLOCKED at every redraw). They hang on this carrier, a
+-- frame of their own on the screen, put over their rows out of a fight and shown only while the page is.
+local CARRIER_DRIVER = "[combat] on; off"
+local CARRIER_SNIPPET = [[
+	if newstate == "on" then self:Hide() elseif self:GetAttribute("wanted") then self:Show() end
+]]
+ns.CARRIER_DRIVER, ns.CARRIER_SNIPPET = CARRIER_DRIVER, CARRIER_SNIPPET -- (tests)
+
+local function Carrier(row)
+	if carrier then return carrier end
+	carrier = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+	carrier:SetFrameStrata(row:GetFrameStrata())
+	carrier:Hide()
+	-- (the game's own state driver, which may act in a fight: the buttons are hidden as it starts, so none is seen nor
+	-- clicked meanwhile, and shown again as it ends only if the page is on screen: "wanted", set out of a fight)
+	carrier:SetAttribute("wanted", false)
+	carrier:SetAttribute("_onstate-combat", CARRIER_SNIPPET)
+	if rawget(_G, "RegisterStateDriver") then _G.RegisterStateDriver(carrier, "combat", CARRIER_DRIVER) end
+	local since = 0
+	carrier:SetScript("OnUpdate", function(_, elapsed)
+		since = since + elapsed
+		if since < 0.2 then return end
+		since = 0
+		-- (a window dragged or rescaled: the buttons follow it)
+		if not InCombatLockdown() then ns.BookPlace() end
+	end)
+	return carrier
+end
+
+-- Each button over its row, in the row's own scale (a point of the screen is the same number in both).
+local function Place(button, row)
+	local right = row.GetRight and row:GetRight()
+	local centre = row.GetCenter and select(2, row:GetCenter())
+	if not (right and centre) then return end
+	button:SetScale((row:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1))
+	button:ClearAllPoints()
+	button:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", right - (Skin.ROW_MORE or 26) - 8 - (button.fromRight or 0), centre)
+	button:SetFrameLevel(row:GetFrameLevel() + 3)
+end
+
+function ns.BookPlace()
+	if not page or InCombatLockdown() then return end
+	for _, row in ipairs(page.rows) do
+		for _, button in ipairs(row.buttons) do
+			if button.spell and row.entry then Place(button, row) end
+		end
+	end
+end
+
+-- What the carrier shows: the page, while it is on screen. In a fight the state driver keeps it hidden and nothing is
+-- touched (a protected frame is neither shown nor hidden by us then): what the page became meanwhile is told as it ends.
+local function Sync()
+	if not (carrier and page) then return end
+	if InCombatLockdown() then return U.AfterFight("professionsBookCarrier", Sync) end
+	local want = page.frame:IsVisible() and true or false
+	carrier:SetAttribute("wanted", want)
+	carrier:SetShown(want)
+	if want then ns.BookPlace() end
+end
+
 -- One spell's button: the game's own secure button, so a click (the mouse's, or the controller's, which clicks it by
 -- name) casts it as a bar's button would. Made out of a fight only. Its attributes are set out of a fight only.
 local function NewSpellButton(row, rowNumber, number)
-	local ok, button = pcall(CreateFrame, "Button", "WandererProfessionsBook" .. rowNumber .. "Spell" .. number, row, "SecureActionButtonTemplate")
+	local ok, button = pcall(CreateFrame, "Button", "WandererProfessionsBook" .. rowNumber .. "Spell" .. number, Carrier(row), "SecureActionButtonTemplate")
 	if not ok or not button then return nil end
 	button:SetSize(SPELL, SPELL)
-	button:SetFrameLevel(row:GetFrameLevel() + 3)
 	button:RegisterForClicks("LeftButtonUp")
 	button:RegisterForDrag("LeftButton")
 	button:SetAttribute("useOnKeyDown", false)
@@ -229,22 +294,20 @@ local function NewRow(number)
 end
 
 local function Build(parent)
-	local page = { rows = {}, captions = {} }
-	page.frame = CreateFrame("Frame", nil, parent)
-	frame = page.frame
-	page.title = Skin.Text(frame, "GameTooltipHeaderText", "gold")
-	page.title:SetPoint("TOPLEFT", 0, -2)
-	page.sub = Skin.Text(frame, "GameTooltipText", "soft")
-	page.sub:SetPoint("TOPLEFT", page.title, "BOTTOMLEFT", 0, -4)
-	page.sub:SetWidth(620)
-	page.sub:SetJustifyH("LEFT")
-	page.empty = Skin.Text(frame, "GameTooltipText", "muted")
-	page.empty:SetPoint("TOP", 0, -TOP - 60)
-	page.empty:SetWidth(520)
-	return page
+	local made = { rows = {}, captions = {} }
+	made.frame = CreateFrame("Frame", nil, parent)
+	frame = made.frame
+	made.title = Skin.Text(frame, "GameTooltipHeaderText", "gold")
+	made.title:SetPoint("TOPLEFT", 0, -2)
+	made.sub = Skin.Text(frame, "GameTooltipText", "soft")
+	made.sub:SetPoint("TOPLEFT", made.title, "BOTTOMLEFT", 0, -4)
+	made.sub:SetWidth(620)
+	made.sub:SetJustifyH("LEFT")
+	made.empty = Skin.Text(frame, "GameTooltipText", "muted")
+	made.empty:SetPoint("TOP", 0, -TOP - 60)
+	made.empty:SetWidth(520)
+	return made
 end
-
-local page
 
 local function Caption(number, text)
 	local caption = page.captions[number]
@@ -292,8 +355,8 @@ local function Layout(entries)
 				button.spell = spell
 				button:SetShown(spell ~= nil)
 				if spell then
-					button:ClearAllPoints()
-					button:SetPoint("RIGHT", row, "RIGHT", -(Skin.ROW_MORE or 26) - 8 - (count - slot) * (SPELL + SPELL_GAP), 0)
+					button.fromRight = (count - slot) * (SPELL + SPELL_GAP)
+					Place(button, row)
 					button.icon:Set(spell.icon, nil)
 					button.icon.texture:SetDesaturated(spell.passive or spell.future or false)
 					-- (a passive or a spell not yet learned only has its tip: no cast, no drag)
@@ -311,6 +374,7 @@ local function Layout(entries)
 	for number = #entries + 1, #page.rows do
 		page.rows[number].entry = nil
 		page.rows[number]:Hide()
+		for _, button in ipairs(page.rows[number].buttons) do button:Hide() button.spell = nil end
 	end
 	for number = captions + 1, #page.captions do page.captions[number]:Hide() end
 end
@@ -343,6 +407,9 @@ function ns.DrawBook(parent, left, top, right, bottom, shown)
 		page.frame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -right, bottom)
 		page.title:SetText(L.PAGE_BOOK)
 		page.sub:SetText(L.BOOK_SUB)
+		-- (the page or its window shown or hidden, in a fight too: the buttons follow)
+		page.frame:HookScript("OnShow", Sync)
+		page.frame:HookScript("OnHide", Sync)
 	end
 	page.frame:Show()
 	local entries = ns.BookEntries()
@@ -360,6 +427,7 @@ function ns.DrawBook(parent, left, top, right, bottom, shown)
 		drawn, page.laidOut = signature, true
 	end
 	Fill(entries)
+	Sync()
 end
 
 ns.BookPage = function() return page end -- (tests)
