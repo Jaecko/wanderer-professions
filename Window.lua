@@ -1700,6 +1700,8 @@ end
 local function HookGameWindow()
 	local frame = _G.ProfessionsFrame
 	if placeGame or not frame then return end
+	-- Kept off-screen, not tucked: the same frame is the profession book (opened with no trade skill, Away() is then false) and
+	-- Away() is only known once TRADE_SKILL_SHOW came, after the game showed it: a tuck made ahead would hide the book.
 	placeGame = Skin.AsideGameWindow(frame, Away)
 end
 
