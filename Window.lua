@@ -29,8 +29,6 @@ local TREE_LEAST = 12 -- (a deep tree: its rows drawn closer, down to this heigh
 local HIGHEST_SKILL = 300
 local PAGE_BUTTON = 46
 local MAX_AMOUNT = 999 -- (what the amount's box holds)
--- The other addons that are this same window: the workbench steps aside (one click away, by the link).
-local SAME_JOB = { "Skillet", "Skillet-Classic", "Mastercraft", "ForeverArtisan", "NaowhForeverProfessions" }
 local SKILL_COLORS = ns.SKILL_COLORS
 -- (the kit's gold, and its tints under the mouse and on the chosen row)
 local GOLD = Skin and Skin.COLORS.gold
@@ -65,12 +63,7 @@ local modelFailed, modelItem
 local showTree = false
 
 local function Replaces()
-	if not ns.Settings().replace then return false end
-	local api = C_AddOns and C_AddOns.IsAddOnLoaded
-	for _, name in ipairs(SAME_JOB) do
-		if api and U.Clean(U.Safe(api, name)) then return false end
-	end
-	return true
+	return ns.Settings().replace and true or false
 end
 
 local function Away() return atBench and mode == "wanderer" and ns.On() end
