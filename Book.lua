@@ -166,6 +166,7 @@ ns.CARRIER_DRIVER, ns.CARRIER_SNIPPET = CARRIER_DRIVER, CARRIER_SNIPPET -- (test
 local function Carrier(row)
 	if carrier then return carrier end
 	carrier = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+	ns.bookCarrier = carrier
 	carrier:SetFrameStrata(row:GetFrameStrata())
 	carrier:Hide()
 	-- (the game's own state driver, which may act in a fight: the buttons are hidden as it starts, so none is seen nor

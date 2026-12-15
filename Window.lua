@@ -1654,6 +1654,8 @@ local function Create()
 	window:Hide()
 	Skin.Sounds(window, Skin.SOUNDS.open, Skin.SOUNDS.close)
 	Skin.Dress(window, { "CENTER", UIParent, "CENTER", 0, 30 }, "professionsPos")
+	-- (the book's spells are secure buttons outside the window, over its rows: the controller's all the same)
+	if Skin.PadWindow then Skin.PadWindow(window, { outside = function() return { ns.bookCarrier } end }) end
 	local _, _, margin = Skin.Header(window, "Wanderer", L.TITLE, { settings = "ext:professions" })
 	-- (the heading's "?": what the workbench does, in a few words)
 	if Skin.Help then Skin.Help(window, L.HELP_TIP, "HEADING") end
@@ -1714,6 +1716,7 @@ local function Reopen()
 	reopen:SetFrameStrata("HIGH")
 	reopen:SetPoint("TOPLEFT", frame, "TOPRIGHT", 6, -4)
 	reopen:Hide()
+	if Skin.PadLone then Skin.PadLone(reopen) end
 	return reopen
 end
 

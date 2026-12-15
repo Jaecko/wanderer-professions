@@ -259,7 +259,7 @@ local function Create(owner)
 	sheet = Skin.CreateWindow("WandererProfessionsPlan", "MEDIUM", owner)
 	sheet:SetWidth(WIDTH)
 	sheet:EnableMouse(true)
-	if Skin.PadWindow then Skin.PadWindow(sheet, { side = true }) end
+	if Skin.PadWindow then Skin.PadWindow(sheet, { side = true, takes = true }) end
 	local _, _, margin = Skin.Header(sheet, "Wanderer", L.PLAN)
 	Skin.CloseButton(sheet, function() sheet:Hide() end)
 	local top = margin + ((Skin.GameWindows and Skin.GameWindows()) and 8 or 44)
