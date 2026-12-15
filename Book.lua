@@ -231,6 +231,13 @@ local function NewSpellButton(row, rowNumber, number)
 		if self.spell then Skin.ShowHelp(self, SpellWords, "ANCHOR_RIGHT", self.spell.name) end
 	end)
 	button:SetScript("OnLeave", function(self) Skin.HideHelp(self) end)
+	-- (a controller drags nothing: its left button shows its bars, a press puts the spell on one)
+	button.padAlt = function(self)
+		local spell = self.spell
+		if not spell or spell.passive or spell.future or not Skin.PadPlaceSpell then return end
+		Skin.PadPlaceSpell(spell.id, spell.name)
+	end
+	button.padAltWord = "BAR"
 	button:SetScript("OnDragStart", function(self)
 		local spell = self.spell
 		if InCombatLockdown() or not spell or spell.passive or spell.future then return end
