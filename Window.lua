@@ -542,6 +542,8 @@ local function SourceWords(recipe)
 	return L.SOURCE_UNKNOWN
 end
 
+ns.SourceWords = SourceWords -- (the plan's "to learn" words)
+
 -- In order of what matters; those that no longer fit on the line stay out.
 local function PlaceChips(chips)
 	local last
@@ -883,7 +885,11 @@ end
 
 local function DrawSuggestions(recipe)
 	local list = ns.Suggestions(current)
-	ui.progressTitle:SetShown(list[1] ~= nil)
+	-- (the plan: while a skill is left to gain, even when no known recipe helps now)
+	local trade = ns.Profession(current, true)
+	local canPlan = trade ~= nil and trade.rank < trade.most
+	ui.progressTitle:SetShown(list[1] ~= nil or canPlan)
+	ui.plan:SetShown(canPlan)
 	for index, card in ipairs(ui.suggestions) do
 		local found = list[index]
 		card:SetShown(found ~= nil)
@@ -1046,6 +1052,7 @@ function ns.Draw()
 end
 
 function ns.CurrentLine() return current end
+function ns.Window() return window end -- (the plan's sheet stands beside it)
 
 -- From a page, a card or the tree: to a recipe on the bench.
 function ns.GoToRecipe(line, id)
@@ -1578,6 +1585,8 @@ local function BuildBottom(stage, top)
 	local titleProgress = Skin.Caps(stage, L.PROGRESS, "kicker")
 	titleProgress:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, top)
 	ui.progressTitle = titleProgress
+	ui.plan = Skin.SmallButton(stage, L.PLAN, function() ns.OpenPlan() end, L.PLAN_DESC, 18)
+	ui.plan:SetPoint("LEFT", titleProgress, "RIGHT", 10, 0)
 	local width = (ui.stageWidth - 16) / 3
 	ui.suggestions = {}
 	for index = 1, 3 do ui.suggestions[index] = SuggestionCard(stage, index, top - 16, width) end
@@ -1861,7 +1870,7 @@ function ns.Init()
 		title = L.ADDON,
 		news = L.NEWS_LINES,
 		defaults = { enabled = true, replace = true, takeKey = true, guild = false, gatherAhead = false,
-			trackReminder = true, trackSwap = false, trackEvery = 12 },
+			trackReminder = true, trackSwap = false, trackEvery = 12, recipeTip = true },
 		launcher = { label = L.TITLE, open = function() ns.Toggle() end },
 		refresh = function() ns.Changed() end,
 		options = function(o)
@@ -1874,6 +1883,7 @@ function ns.Init()
 			o.Under(o.Checkbox("professions", "replace", L.REPLACE, L.REPLACE_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "takeKey", L.TAKE_KEY, L.TAKE_KEY_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "guild", L.GUILD, L.GUILD_DESC, ns.Changed), enabled, on)
+			o.Under(o.Checkbox("professions", "recipeTip", L.RECIPE_TIP, L.RECIPE_TIP_DESC), enabled, on)
 			-- (greyed without a gathering trade, or with the layer turned off in Wanderer Maps)
 			local ahead = o.Under(o.Checkbox("professions", "gatherAhead", L.GATHER_AHEAD, L.GATHER_AHEAD_DESC, ns.GatherChanged), enabled, on)
 			ahead.usable = function()
@@ -1922,6 +1932,7 @@ function ns.Init()
 	end)
 	ns.InitGuild()
 	ns.InitTracking()
+	ns.InitTooltip()
 	if W.OnCharacterForgotten then W.OnCharacterForgotten(ns.ForgetCharacter) end
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",

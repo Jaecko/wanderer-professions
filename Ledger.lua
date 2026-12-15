@@ -47,7 +47,9 @@ function ns.RecordRead(line, book)
 	for id, row in pairs(book.recipes) do
 		if row.l then known[id] = true end
 	end
-	mine.lines[line] = { known = known, time = time() }
+	-- (the skill too: who could learn a recipe is told from it)
+	local trade = ns.Profession(line, true)
+	mine.lines[line] = { known = known, time = time(), rank = trade and trade.rank or nil }
 	local ui = C_TradeSkillUI
 	if not (ui and ui.GetRecipeCooldown) then return end
 	local data = ns.PROF_RECIPES and ns.PROF_RECIPES[line] or EMPTY
@@ -243,6 +245,71 @@ local function SpellOfRecipeItem(item)
 		end
 	end
 	return spellOfRecipeItem[item]
+end
+ns.SpellOfRecipeItem = SpellOfRecipeItem
+
+-- Under a recipe item, who of your characters knows the recipe and who could learn it, as they left it (their trade
+-- opened) and this one live: { known = { { name, class } }, learn = { { name, class, skill, short } } } (short:
+-- the points missing, 0 when its skill is enough); nil when no one has that trade.
+function ns.Holders(spell)
+	local line = ns.LineOf(spell)
+	local data = line and ns.PROF_RECIPES[line][spell]
+	if not data then return nil end
+	local found = { known = {}, learn = {} }
+	local any = false
+	local characters = Account().characters
+	local faction = data.f
+	for _, who in ipairs(W.Characters()) do
+		local entry = characters[who.key]
+		local book = type(entry) == "table" and entry.lines and entry.lines[line]
+		local rank = book and tonumber(book.rank)
+		local knows = book and book.known and book.known[spell] and true or false
+		if who.me then
+			local trade = ns.Profession(line, true)
+			book = trade and (book or EMPTY) or nil
+			rank = trade and trade.rank or nil
+			knows = trade ~= nil and (knows or Clean(Safe(IsPlayerSpell, spell)) and true or false)
+		end
+		if book then
+			any = true
+			if knows then
+				found.known[#found.known + 1] = { name = who.name, class = who.class }
+			elseif rank and (not faction or tostring(who.faction or ""):sub(1, 1) == faction) then
+				local skill = data.o or 0
+				found.learn[#found.learn + 1] = { name = who.name, class = who.class, skill = skill, short = math.max(0, skill - rank) }
+			end
+		end
+	end
+	return any and found or nil
+end
+
+-- Names in their class colour, joined.
+local function Names(list, note)
+	local words = {}
+	for _, who in ipairs(list) do
+		local r, g, b = U.ClassColor(who.class)
+		local name = r and U.Colorize(who.name, r, g, b) or who.name
+		words[#words + 1] = note and name .. " " .. note(who) or name
+	end
+	return table.concat(words, ", ")
+end
+
+-- Over a recipe item: who knows it, who could learn it (an option, on).
+function ns.InitTooltip()
+	U.OnItemTooltip(function(tooltip, id)
+		if not (id and ns.On() and ns.Settings().recipeTip ~= false) then return false end
+		local spell = SpellOfRecipeItem(id)
+		local who = spell and ns.Holders(spell)
+		if not who then return false end
+		local r, g, b = W.Skin.RGB("soft")
+		if who.known[1] then tooltip:AddLine(L.TIP_KNOWN_BY:format(Names(who.known)), r, g, b, true) end
+		if who.learn[1] then
+			tooltip:AddLine(L.TIP_CAN_LEARN:format(Names(who.learn, function(one)
+				return one.short > 0 and L.TIP_IN_POINTS:format(one.short) or L.TIP_AT_SKILL:format(one.skill)
+			end)), r, g, b, true)
+		end
+		return who.known[1] ~= nil or who.learn[1] ~= nil
+	end)
 end
 
 local function FavorName()
