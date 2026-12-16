@@ -19,6 +19,7 @@ local ICONS = { book = "Interface\\Icons\\INV_Misc_Book_09", favor = "Interface\
 ns.PAGE_ICONS = ICONS
 
 local page, widgets
+local pageWidth -- (what the workbench gives the page: its sub-title takes the width the search and the switches leave)
 local offset = 0
 local switches = { favorMine = true, favorAfford = false, writsAll = false }
 local query = ""
@@ -326,7 +327,7 @@ local function Build(parent)
 	w.title:SetPoint("TOPLEFT", 0, -2)
 	w.sub = Skin.Text(w.frame, "GameTooltipText", "soft")
 	w.sub:SetPoint("TOPLEFT", w.title, "BOTTOMLEFT", 0, -4)
-	w.sub:SetWidth(540)
+	w.sub:SetWidth(math.max(200, (pageWidth or 818) - 290))
 	w.sub:SetJustifyH("LEFT")
 	w.sub2 = Skin.Text(w.frame, "GameTooltipTextSmall", "muted")
 	w.sub2:SetPoint("TOPLEFT", w.sub, "BOTTOMLEFT", 0, -3)
@@ -388,6 +389,12 @@ end
 
 function ns.PageTitle(key) return L["PAGE_" .. key:upper()] end
 
+-- The workbench's size changed: the page's words take the width they have.
+function ns.PageSize(width)
+	pageWidth = width
+	if widgets then widgets.sub:SetWidth(math.max(200, width - 290)) end
+end
+
 function ns.CurrentPage() return page end
 function ns.SetPage(key)
 	if key ~= page then offset, query = 0, "" end
@@ -418,7 +425,15 @@ function ns.DrawPage(parent, left, top, right, bottom)
 	if view.go then widgets.go.run = view.go.run end
 	widgets.search:SetShown(view.search or false)
 	DrawSwitches(view.switches)
-	local fits = math.max(1, math.floor((parent:GetHeight() - top - bottom - LIST_TOP) / ROW_HEIGHT))
+	-- (the rows begin under the heading's words, which may take another line when the page is narrow)
+	local below = 2 + U.Measure(widgets.title, "GetStringHeight", 18) + 4 + U.Measure(widgets.sub, "GetStringHeight", 14)
+	if view.sub2 then below = below + 3 + U.Measure(widgets.sub2, "GetStringHeight", 12) end
+	if view.share then below = below + 8 end
+	local listTop = math.max(LIST_TOP, math.floor(below + 8))
+	widgets.list:ClearAllPoints()
+	widgets.list:SetPoint("TOPLEFT", 0, -listTop)
+	widgets.list:SetPoint("BOTTOMRIGHT", -Skin.SCROLL_WIDTH - 2, 0)
+	local fits = math.max(1, math.floor((parent:GetHeight() - top - bottom - listTop) / ROW_HEIGHT))
 	offset = math.max(0, math.min(offset, #view.rows - fits))
 	for index = 1, fits do
 		local data = view.rows[offset + index]

@@ -187,7 +187,7 @@ local function Remind(occasion)
 	toldAt = Now()
 	local canSet = Api("SetTracking") ~= nil and not blocked
 	W.Toast(L.TRACK_LOST_TITLE, (canSet and L.TRACK_LOST_TEXT or L.TRACK_LOST_TEXT_MENU):format(entry.name or "?"), {
-		kicker = L.ADDON, icon = entry.icon, tone = "blue", wait = 90, kind = "professionsTracking", kindName = L.TRACK_LOST_TITLE,
+		kicker = L.ADDON, icon = entry.icon, tone = "blue", wait = 90, kind = "professionsTracking", kindName = L.TRACK_LOST_TITLE, latest = true,
 		onClick = canSet and function() Restore(kind) end or nil, hint = canSet and L.TRACK_LOST_HINT or nil,
 		-- (turned back on meanwhile, or the options changed, or a fight: nothing to say any more)
 		still = function()

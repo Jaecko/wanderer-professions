@@ -16,12 +16,14 @@ local Skin = W and W.Skin
 
 local EMPTY = {}
 local ROW_HEIGHT, ROW_GAP, CAPTION = 54, 6, 22
+local ROW_LEAST = 50 -- (what the name, the bar and the hint of a row need)
 local TOP = 58 -- (under the title and its line)
 local SPELL, SPELL_GAP = 38, 6
 local MOST_ROWS, MOST_SPELLS = 8, 6
 local BAR_WIDTH = 240
 
 local frame, page
+local pageWidth, pageHeight = 818, 512 -- (what the workbench gives the page: its rows and words follow)
 local carrier -- the secure buttons' own parent (see Carrier)
 local drawn -- what the buttons were set for: a signature of the professions and spells shown
 
@@ -268,7 +270,6 @@ local function NewRow(number)
 	row.hint = Skin.Text(row, "GameTooltipTextSmall", "muted")
 	row.hint:SetPoint("TOPLEFT", row.bar, "BOTTOMLEFT", 0, -3)
 	row.hint:SetWordWrap(false)
-	row.hint:SetWidth(BAR_WIDTH + 90)
 	row.hint:SetJustifyH("LEFT")
 	row.buttons = {}
 	-- (the row's "...": forgetting a main profession, shown under the mouse and the controller's choice)
@@ -309,18 +310,32 @@ local function Build(parent)
 	made.title:SetPoint("TOPLEFT", 0, -2)
 	made.sub = Skin.Text(frame, "GameTooltipText", "soft")
 	made.sub:SetPoint("TOPLEFT", made.title, "BOTTOMLEFT", 0, -4)
-	made.sub:SetWidth(620)
 	made.sub:SetJustifyH("LEFT")
 	made.empty = Skin.Text(frame, "GameTooltipText", "muted")
 	made.empty:SetPoint("TOP", 0, -TOP - 60)
-	made.empty:SetWidth(520)
 	return made
+end
+
+-- The words of the page take the width they have (620 and 520 at the first size).
+local function SizeWords()
+	if not page then return end
+	page.sub:SetWidth(math.max(300, math.min(900, pageWidth - 198)))
+	page.empty:SetWidth(math.max(200, math.min(520, pageWidth - 40)))
+end
+
+-- The workbench's size changed: the rows are laid out again (the next drawing, out of a fight).
+function ns.BookSize(width, height)
+	if width == pageWidth and height == pageHeight then return end
+	pageWidth, pageHeight = width, height
+	SizeWords()
+	if page then page.laidOut = false end
 end
 
 local function Caption(number, text)
 	local caption = page.captions[number]
 	if not caption then
 		caption = Skin.Caps(frame, text, "kicker")
+		caption:SetWordWrap(false)
 		page.captions[number] = caption
 	end
 	-- (as the kit's caps write it: small capitals, but in the game look the words as they are)
@@ -330,7 +345,19 @@ end
 
 -- The rows and their buttons, from the entries: out of a fight only.
 local function Layout(entries)
-	local y, captions, last = TOP, 0, nil
+	SizeWords()
+	-- (the rows begin under the words of the page, which may take another line when it is narrow)
+	local top = math.max(TOP, math.floor(2 + U.Measure(page.title, "GetStringHeight", 18) + 4 + U.Measure(page.sub, "GetStringHeight", 14) + 8))
+	-- (a long book: the rows draw closer, down to what their three lines need, as the height shrinks)
+	local groups, seen = 0, {}
+	for _, entry in ipairs(entries) do
+		if not seen[entry.group] then seen[entry.group] = true groups = groups + 1 end
+	end
+	local rowHeight = ROW_HEIGHT
+	if entries[1] then
+		rowHeight = math.max(ROW_LEAST, math.min(ROW_HEIGHT, math.floor((pageHeight - top - groups * CAPTION) / #entries) - ROW_GAP))
+	end
+	local y, captions, last = top, 0, nil
 	local titles = { main = L.BOOK_MAIN, second = L.BOOK_SECONDARY, class = L.BOOK_CLASS }
 	for number, entry in ipairs(entries) do
 		if entry.group ~= last then
@@ -348,10 +375,13 @@ local function Layout(entries)
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -y)
 		row:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -y)
-		y = y + ROW_HEIGHT + ROW_GAP
+		row:SetHeight(rowHeight)
+		y = y + rowHeight + ROW_GAP
 		-- (the controller's top button: forgetting, on the professions that can be)
 		row.padRight = ns.CanForget(entry.known) or nil
 		local count = #entry.spells
+		-- (the hint under the bar stops where the spells begin)
+		row.hint:SetWidth(math.max(120, math.min(560, pageWidth - 60 - (count * (SPELL + SPELL_GAP) + (Skin.ROW_MORE or 26) + 8) - 24)))
 		for slot = 1, math.max(count, #row.buttons) do
 			local spell = entry.spells[slot]
 			local button = row.buttons[slot]

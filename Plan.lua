@@ -212,7 +212,7 @@ local function Recalc()
 	sheet.target = math.max(trade.rank + 1, math.min(sheet.target or trade.most, trade.most))
 	local plan = ns.Plan(line, sheet.target)
 	sheet.plan = plan
-	sheet.title:SetText(L.PLAN_RANGE:format(trade.rank, sheet.target))
+	sheet.range:SetText(L.PLAN_RANGE:format(trade.rank, sheet.target))
 	sheet.cap:SetText(L.PLAN_CAP:format(trade.most))
 	sheet.summary:SetText(Words(plan))
 	entries = Entries(plan)
@@ -222,6 +222,8 @@ local function Recalc()
 		if part.missing > 0 then missing = missing + 1 end
 	end
 	sheet.shop:SetEnabled(missing > 0 and ns.Auction() ~= nil)
+	-- (the summary may take another line: the table takes the room)
+	sheet.Adapt()
 	Draw()
 end
 
@@ -246,65 +248,66 @@ local function ToShopping()
 	W.Print(L.TO_SHOPPING_DONE:format(sent))
 end
 
-local function Place(owner)
-	local side = Skin.Beside(sheet, owner, WIDTH, 6, nil, { still = true })
-	if side == "center" then
-		sheet:ClearAllPoints()
-		sheet:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
-		sheet:SetHeight(owner:GetHeight() or 520)
-	end
-end
-
-local function Create(owner)
-	sheet = Skin.CreateWindow("WandererProfessionsPlan", "MEDIUM", owner)
-	sheet:SetWidth(WIDTH)
-	sheet:EnableMouse(true)
-	if Skin.PadWindow then Skin.PadWindow(sheet, { side = true, takes = true }) end
-	local _, _, margin = Skin.Header(sheet, "Wanderer", L.PLAN)
-	Skin.CloseButton(sheet, function() sheet:Hide() end)
-	local top = margin + ((Skin.GameWindows and Skin.GameWindows()) and 8 or 44)
-	sheet.title = Skin.Text(sheet, "GameTooltipHeaderText", "text")
-	sheet.title:SetPoint("TOPLEFT", sheet, "TOPLEFT", margin, -top)
-	sheet.cap = Skin.Text(sheet, "GameTooltipTextSmall", "muted")
-	sheet.cap:SetPoint("LEFT", sheet.title, "RIGHT", 10, -1)
+local function Build(self)
+	local margin = self.margin
+	sheet = self
+	self.range = Skin.Text(self, "GameTooltipHeaderText", "text")
+	self.range:SetPoint("TOPLEFT", self, "TOPLEFT", margin, -self.bodyTop)
+	self.cap = Skin.Text(self, "GameTooltipTextSmall", "muted")
+	self.cap:SetPoint("LEFT", self.range, "RIGHT", 10, -1)
 	-- The target, less or more (a button each: no box to write in, the controller reaches them).
-	local previous
+	local previous, first
 	for _, delta in ipairs({ -TARGET_STEPS[2], -TARGET_STEPS[1], TARGET_STEPS[1], TARGET_STEPS[2] }) do
-		local button = Skin.SmallButton(sheet, (delta > 0 and "+" or "-") .. math.abs(delta), function() Step(delta) end, L.PLAN_TARGET_DESC, 18)
-		if previous then button:SetPoint("LEFT", previous, "RIGHT", 4, 0) else button:SetPoint("TOPLEFT", sheet.title, "BOTTOMLEFT", 0, -8) end
+		local button = Skin.SmallButton(self, (delta > 0 and "+" or "-") .. math.abs(delta), function() Step(delta) end, L.PLAN_TARGET_DESC, 18)
+		if previous then button:SetPoint("LEFT", previous, "RIGHT", 4, 0) else button:SetPoint("TOPLEFT", self.range, "BOTTOMLEFT", 0, -8) first = button end
 		previous = button
 	end
-	sheet.summary = Skin.Text(sheet, "GameTooltipTextSmall", "soft")
-	sheet.summary:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -8)
-	sheet.summary:SetPoint("RIGHT", sheet, "RIGHT", -margin, 0)
-	sheet.summary:SetJustifyH("LEFT")
-	list = Skin.Table(sheet, {
-		width = WIDTH - margin * 2, rows = MADE_ROWS, rowHeight = Skin.ROW.normal, titles = false,
-		columns = { { key = "a", title = "", width = 70 }, { key = "b", title = "", width = 110 } },
+	self.summary = Skin.Text(self, "GameTooltipTextSmall", "soft")
+	self.summary:SetPoint("TOPLEFT", first, "BOTTOMLEFT", 0, -8)
+	self.summary:SetPoint("RIGHT", self, "RIGHT", -margin, 0)
+	self.summary:SetJustifyH("LEFT")
+	list = Skin.Table(self, {
+		width = WIDTH - margin * 2, rows = MADE_ROWS, most = 40, rowHeight = Skin.ROW.normal, titles = false, nameLeast = 150,
+		columns = { { key = "a", title = "", width = 70 }, { key = "b", title = "", width = 110, grow = 1 } },
 		onDraw = Draw,
 		onClick = function(entry)
 			-- (a step shows its recipe on the bench)
 			if entry and entry.step then ns.GoToRecipe(entry.step.recipe.line, entry.step.recipe.id) end
 		end,
 	})
-	list:SetPoint("TOPLEFT", sheet.summary, "BOTTOMLEFT", 0, -10)
+	list:SetPoint("TOPLEFT", self.summary, "BOTTOMLEFT", 0, -10)
 	list.empty:SetText(L.PLAN_NONE)
-	for _, row in ipairs(list.rows) do
-		row:HookScript("OnEnter", function(self)
-			local entry = self.entry
+	list:EachRow(function(row)
+		row:HookScript("OnEnter", function(this)
+			local entry = this.entry
 			if not entry then return end
 			if entry.part and Skin.ShowGameTip then
-				Skin.ShowGameTip(self, entry.part.id)
+				Skin.ShowGameTip(this, entry.part.id)
 			elseif entry.step and not entry.step.recipe.learned and Skin.ShowTip then
-				Skin.ShowTip(self, { entry.step.recipe.name, { ns.SourceWords(entry.step.recipe), Skin.RGB("soft") } }, "ANCHOR_RIGHT")
+				Skin.ShowTip(this, { entry.step.recipe.name, { ns.SourceWords(entry.step.recipe), Skin.RGB("soft") } }, "ANCHOR_RIGHT")
 			end
 		end)
-	end
-	sheet.shop = Skin.Button(sheet, L.TO_SHOPPING, ToShopping, "main", 220)
-	sheet.shop:SetHeight(26)
-	sheet.shop:SetPoint("BOTTOMRIGHT", sheet, "BOTTOMRIGHT", -margin, margin)
-	Skin.Tooltip(sheet.shop, L.PLAN_SHOP_DESC, "ANCHOR_TOP")
-	sheet.margin = margin
+	end)
+	self.shop = Skin.Button(self, L.TO_SHOPPING, ToShopping, "main", 220)
+	self.shop:SetHeight(26)
+	self.shop:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -margin, margin)
+	Skin.Tooltip(self.shop, L.PLAN_SHOP_DESC, "ANCHOR_TOP")
+end
+
+-- The table takes the height between the summary (which may wrap) and the foot: more rows when taller, wider when wider.
+local function Layout(self, width, height)
+	local margin = self.margin
+	self.summary:SetWidth(width - margin * 2)
+	local top = self.bodyTop + U.Measure(self.range, "GetStringHeight", 18) + 8 + 18 + 8 + U.Measure(self.summary, "GetStringHeight", 12) + 10
+	list:Resize(width - margin * 2, math.max(60, height - top - margin - 26 - 8))
+end
+
+local function Refresh() Recalc() end
+
+local function Create(owner)
+	Skin.Window({ name = "WandererProfessionsPlan", kind = "sheet", parent = owner, title = L.PLAN, key = "plan",
+		width = WIDTH, height = 520, minWidth = 380, maxWidth = 760, still = "height", beside = { still = true },
+		pad = { takes = true }, Build = Build, Layout = Layout, Refresh = Refresh })
 	sheet:Hide()
 end
 
@@ -316,10 +319,7 @@ function ns.OpenPlan()
 	if not sheet then Create(owner) end
 	if sheet:IsShown() and sheet.line == line then return sheet:Hide() end
 	sheet.line, sheet.target = line, trade.most
-	Place(owner)
-	list:Fit(math.max(60, (owner:GetHeight() or 520) - 250))
-	sheet:Show()
-	Recalc()
+	sheet:Open(owner)
 end
 
 -- Another profession shown: the plan was for the former one.
