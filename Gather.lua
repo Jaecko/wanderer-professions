@@ -287,7 +287,9 @@ end
 
 _G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, GatherSpots = function(map) return ns.GatherSpots(map) end,
 	GatherKinds = function() return ns.GatherKinds() end, GatherZone = function(map) return ns.GatherZone(map) end,
-	GatherTip = function(name, line, written) return ns.GatherTip(name, line, written) end }
+	GatherTip = function(name, line, written) return ns.GatherTip(name, line, written) end,
+	-- (spell -> { name = true }: who in the guild said they can make it, this session)
+	GuildAnswers = function() return ns.GuildAnswersAll and ns.GuildAnswersAll() or {} end }
 
 -- The setting changed: the maps draw their spots again (Wanderer Maps, when it is there).
 function ns.GatherChanged()

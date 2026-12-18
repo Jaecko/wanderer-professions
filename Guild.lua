@@ -15,6 +15,7 @@ local MOST_WAIT = 2 -- seconds at most before an answer (not everyone at once)
 local answers, lastAsk = {}, 0
 
 function ns.GuildAnswers(spell) return answers[spell] or {} end
+function ns.GuildAnswersAll() return answers end -- (Wanderer Guild: the crafters found this session)
 
 function ns.GuildAsk(spell)
 	if not (ns.Settings().guild and C_ChatInfo and C_ChatInfo.SendAddonMessage) then return false end
