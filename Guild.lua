@@ -2,13 +2,15 @@ local _, ns = ...
 local L = ns.L
 
 -- Who in the guild can make this: optional and off unless you ask for it. A question leaves only from your click,
--- and only members who switched this on themselves answer (an addon message to you, nothing in any chat).
+-- and only members who switched this on themselves answer (an addon message to you, nothing in any chat). The messages
+-- go through the kit's channel (U.AddonChannel: cut in pieces, slow, put together again).
 
 local W = Wanderer
 local U = W and W.Util
 local Safe, Clean = U and U.Safe, U and U.Clean
 
-local PREFIX = "WProf1"
+local PREFIX = "WProf2" -- (2: the kit's pieces on the wire, not understood by the first)
+local channel -- (the kit's addon channel, made in InitGuild)
 local ASK_EVERY = 10 -- seconds between two questions
 local MOST_WAIT = 2 -- seconds at most before an answer (not everyone at once)
 
@@ -18,7 +20,7 @@ function ns.GuildAnswers(spell) return answers[spell] or {} end
 function ns.GuildAnswersAll() return answers end -- (Wanderer Guild: the crafters found this session)
 
 function ns.GuildAsk(spell)
-	if not (ns.Settings().guild and C_ChatInfo and C_ChatInfo.SendAddonMessage) then return false end
+	if not (ns.Settings().guild and channel) then return false end
 	if not Clean(Safe(IsInGuild)) then
 		W.Print(L.GUILD_NONE)
 		return false
@@ -26,7 +28,7 @@ function ns.GuildAsk(spell)
 	if time() - lastAsk < ASK_EVERY then return false end
 	lastAsk = time()
 	answers[spell] = {}
-	Safe(C_ChatInfo.SendAddonMessage, PREFIX, "?" .. spell, "GUILD")
+	channel:Send("?" .. spell, "GUILD")
 	return true
 end
 
@@ -37,14 +39,12 @@ local function Knows(spell)
 	return row and row.l and true or false
 end
 
-function ns.OnGuildMessage(prefix, text, channel, sender)
-	if Clean(prefix) ~= PREFIX or not ns.Settings().guild then return end
-	text, sender, channel = Clean(text), Clean(sender), Clean(channel)
-	if type(text) ~= "string" or type(sender) ~= "string" then return end
+local function OnMessage(sender, text, chatType)
+	if not ns.Settings().guild then return end
 	local kind, number = text:match("^([?!])(%d+)$")
 	local spell = tonumber(number)
 	-- (a question comes from the guild, an answer to you alone: anything else is not one of ours)
-	if not spell or channel ~= (kind == "?" and "GUILD" or "WHISPER") then return end
+	if not spell or chatType ~= (kind == "?" and "GUILD" or "WHISPER") then return end
 	local short = Ambiguate and Ambiguate(sender, "short") or sender
 	if kind == "!" then
 		-- (only for a question you asked: an answer nobody asked for is let go)
@@ -54,10 +54,11 @@ function ns.OnGuildMessage(prefix, text, channel, sender)
 	end
 	if short == Clean(Safe(UnitName, "player")) or not Knows(spell) then return end
 	C_Timer.After(math.random() * MOST_WAIT, function()
-		Safe(C_ChatInfo.SendAddonMessage, PREFIX, "!" .. spell, "WHISPER", sender)
+		channel:Send("!" .. spell, "WHISPER", sender)
 	end)
 end
 
 function ns.InitGuild()
-	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then Safe(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
+	channel = U.AddonChannel(PREFIX)
+	channel:On(OnMessage)
 end

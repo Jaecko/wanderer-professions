@@ -59,19 +59,16 @@ local query, onlyCan, asGrid = "", false, false
 local amount = 1
 local offset = 0
 local entries = {}
-local mode = "wanderer" -- or "game": the game's own window, asked for
 local atBench = false -- a profession of yours open in the game
 local pending -- a profession asked to open, on its way (the game closes the former one first)
 local leaving = false -- (the window hidden because the game's closed)
-local placeGame, reopen
+local swap -- (Skin.Swap: the game's window and ours, made in Init)
 local modelFailed, modelItem
 local showTree = false
 
 local function Replaces()
 	return ns.Settings().replace and true or false
 end
-
-local function Away() return atBench and mode == "wanderer" and ns.On() end
 
 local function SayOff() W.Print(L.OFF) end
 
@@ -544,8 +541,11 @@ end
 local function SourceWords(recipe)
 	if recipe.learned then return L.SOURCE_KNOWN end
 	if recipe.sourceText then return (recipe.sourceText:gsub("|n", " · ")) end
-	local name = recipe.teaches and U.ItemName(recipe.teaches)
-	if recipe.teaches and not name then U.LoadItem(recipe.teaches) end
+	local name
+	if recipe.teaches then
+		local label, known = U.ItemLabel(recipe.teaches, ns.Changed)
+		name = known and label or nil
+	end
 	if recipe.kind == "t" then
 		return recipe.cost and L.SOURCE_TRAINER_COST:format(U.Coins(recipe.cost)) or L.SOURCE_TRAINER
 	elseif recipe.kind == "v" then
@@ -665,7 +665,7 @@ local function DrawModel(recipe)
 	if modelItem == recipe.item and model:IsShown() then return end
 	model:Show()
 	local ok = pcall(function()
-		model:SetUnit("player")
+		model:ShowUnit("player")
 		model:Undress()
 		model:TryOn(link)
 	end)
@@ -752,8 +752,7 @@ local function DrawCards(recipe)
 				-- (a run under way takes them as it goes: nothing is missing)
 				local missing = running and 0 or math.max(need - bags, 0)
 				if missing > 0 then anyShort = true end
-				local name = U.ItemName(reagent.id)
-				if not name then U.LoadItem(reagent.id) end
+				local name = U.ItemLabel(reagent.id, ns.Changed)
 				local maker = ns.MakerOf(reagent.id)
 				card.item, card.maker = reagent.id, maker
 				card.icon:Set(U.ItemIcon(reagent.id), Quality(reagent.id))
@@ -839,8 +838,7 @@ function DrawTree(recipe)
 				row:SetPoint("TOPLEFT", ui.stage, "TOPLEFT", 0, top)
 				row:SetPoint("TOPRIGHT", ui.stage, "TOPRIGHT", 0, top)
 				row.icon:SetSize(math.min(18, step - 3), math.min(18, step - 3))
-				local name = U.ItemName(data.id)
-				if not name then U.LoadItem(data.id) end
+				local name = U.ItemLabel(data.id, ns.Changed)
 				row.item, row.maker = data.id, data.maker
 				row.icon:ClearAllPoints()
 				row.icon:SetPoint("LEFT", (data.depth - 1) * 18, 0)
@@ -1325,13 +1323,11 @@ local function BuildHero(stage)
 	end, L.GO_DESC, 20)
 	ui.go:SetPoint("BOTTOMRIGHT", hero, "BOTTOMRIGHT", -136, 14)
 	-- (a piece that is worn: on you, beside its icon)
-	local ok, model = pcall(CreateFrame, "DressUpModel", nil, hero)
-	if ok and model then
-		model:SetPoint("TOPRIGHT", -2, -2)
-		model:SetSize(126, HERO_HEIGHT - 4)
-		model:Hide()
-		ui.model = model
-	end
+	local model = Skin.Model3D(hero, { dress = true })
+	model:SetPoint("TOPRIGHT", -2, -2)
+	model:SetSize(126, HERO_HEIGHT - 4)
+	model:Hide()
+	ui.model = model
 end
 
 -- The items an enchant may go on, as in the bags: their squares in a frame beside the item's slot, what you wear
@@ -1693,7 +1689,7 @@ local function BuildHeading()
 	ui.headNext = Skin.Text(heading, "GameTooltipTextSmall", "muted")
 	ui.headNext:SetPoint("TOPLEFT", ui.headBar, "BOTTOMLEFT", 0, -3)
 	ui.heading = heading
-	ui.gameButton = Skin.SmallButton(window, L.GAME_WINDOW, function() ns.UseGameWindow() end, L.GAME_WINDOW_DESC)
+	ui.gameButton = Skin.SwapButton(window, swap, L.GAME_WINDOW_DESC)
 	ui.gameButton:SetPoint("TOPRIGHT", window, "TOPRIGHT", -HEAD_BUTTONS, ButtonTop())
 	-- The quiet "..." of the profession shown: forgetting it, for those who look there (its icon's right click too).
 	if Skin.RowMore and Skin.ActionCard then
@@ -1837,6 +1833,9 @@ local function PlaceStage(m)
 	if not GameLook() then
 		ui.heading:ClearAllPoints()
 		ui.heading:SetPoint("TOPLEFT", window, "TOPLEFT", ui.margin + RAIL + 10 + m.listW + STAGE_GAP, -ui.margin + 6)
+		-- (never under the game window's button on its right: narrower when the window is)
+		local room = (window:GetWidth() or 0) - (ui.margin + RAIL + 10 + m.listW + STAGE_GAP) - HEAD_BUTTONS - (ui.gameButton:GetWidth() or 0) - 12
+		ui.heading:SetWidth(math.max(140, math.min(300, room - 26)))
 	end
 end
 
@@ -1900,7 +1899,7 @@ local function Build(self)
 	window:HookScript("OnHide", function()
 		-- (the enchant's item picker goes with the bench: it chose for a recipe no longer on screen)
 		if picker then picker:Hide() end
-		if not leaving and atBench and mode == "wanderer" then ns.CloseProfession() end
+		if not leaving and atBench and not swap.game then ns.CloseProfession() end
 	end)
 	ns.OnChanged(function() ns.Draw() end)
 end
@@ -1918,42 +1917,20 @@ end
 -- With the game's window -------------------------------------------------------------------------------------
 
 local function HookGameWindow()
-	local frame = _G.ProfessionsFrame
-	if placeGame or not frame then return end
-	-- Kept off-screen, not tucked: the same frame is the profession book (opened with no trade skill, Away() is then false) and
-	-- Away() is only known once TRADE_SKILL_SHOW came, after the game showed it: a tuck made ahead would hide the book.
-	placeGame = Skin.AsideGameWindow(frame, Away)
+	-- Kept off-screen, not tucked (the Swap default): the same frame is the profession book (opened with no trade skill, the
+	-- swap is then not wanted) and that is only known once TRADE_SKILL_SHOW came, after the game showed it.
+	if _G.ProfessionsFrame and swap then swap:Hook() end
 end
 
-local function Reopen()
-	local frame = _G.ProfessionsFrame
-	if reopen or not frame then return reopen end
-	reopen = Skin.SmallButton(UIParent, L.TITLE, function() ns.UseWorkbench() end, L.BACK_TO_BENCH_DESC)
-	reopen:SetFrameStrata("HIGH")
-	reopen:SetPoint("TOPLEFT", frame, "TOPRIGHT", 6, -4)
-	reopen:Hide()
-	if Skin.PadLone then Skin.PadLone(reopen) end
-	return reopen
-end
-
-function ns.UseGameWindow()
-	mode = "game"
-	if window and window:IsShown() then
-		leaving = true
-		window:Hide()
-		leaving = false
-	end
-	if placeGame then placeGame() end
-	if Reopen() then reopen:Show() end
-end
-
-function ns.UseWorkbench()
-	mode = "wanderer"
-	if reopen then reopen:Hide() end
+-- The workbench is shown (Swap calls this when ours is chosen during a visit).
+local function ShowWorkbench()
 	if not window then Create() end
-	if placeGame then placeGame() end
 	if window:IsShown() then ns.Draw() else window:Show() end
 end
+
+function ns.UseGameWindow() swap:GameOnce() end
+
+function ns.UseWorkbench() swap:UseWanderer(false) end
 
 local function Arrive()
 	if not ns.On() then return end
@@ -1963,14 +1940,12 @@ local function Arrive()
 	pending = nil
 	atBench = line ~= nil
 	-- (someone else's list, or the guild's: the game's window, as it is)
-	if not line then
-		if placeGame then placeGame() end
-		return
-	end
+	if not line then return swap:Place() end
 	current = line
 	ns.DB().last = line
 	if ns.CurrentPage() == "book" then ns.SetPage(nil) end -- (opened for a trade: its page)
-	if mode == "wanderer" and (Replaces() or fromBench) then
+	if not swap.visiting then swap:Start() end
+	if not swap.game and (Replaces() or fromBench) then
 		ns.UseWorkbench()
 	else
 		ns.UseGameWindow()
@@ -1982,11 +1957,9 @@ local function Leave()
 	ns.ForgetRun()
 	ns.ForgetLive()
 	if picker then picker:Hide() end
-	if placeGame then placeGame() end
 	-- (going from one profession to another: the game closes the first, the window stays)
-	if pending then return end
-	mode = "wanderer"
-	if reopen then reopen:Hide() end
+	if pending then return swap:Place() end
+	swap:End()
 	if window and window:IsShown() then
 		leaving = true
 		window:Hide()
@@ -1998,7 +1971,7 @@ function ns.Toggle()
 	if not ns.On() then return SayOff() end
 	if window and window:IsShown() then return window:Hide() end
 	-- (the game's window on screen, asked for: the workbench takes its place again)
-	if atBench and mode == "game" then return ns.UseWorkbench() end
+	if atBench and swap.game then return ns.UseWorkbench() end
 	ns.Open()
 end
 
@@ -2011,7 +1984,7 @@ function ns.Open()
 end
 
 ns.Window = function() return window end -- (tests)
-ns.State = function() return { current = current, mode = mode, atBench = atBench, entries = entries, ui = ui } end -- (tests)
+ns.State = function() return { current = current, mode = swap and swap.game and "game" or "wanderer", atBench = atBench, entries = entries, ui = ui } end -- (tests)
 
 -- Init -----------------------------------------------------------------------------------------------------------
 
@@ -2019,22 +1992,7 @@ BINDING_HEADER_WANDERERPROFESSIONS = "Wanderer Professions"
 BINDING_NAME_WANDERERPROFESSIONS_TOGGLE = L.TITLE
 function WandererProfessions_Toggle() if ns.ready then ns.Toggle() end end -- (nothing before Init has passed Wanderer's check)
 
--- The game's key for the professions opens the workbench: an override for this session, so your own key bindings
--- are never rewritten and everything goes back by itself when this is off.
-local keyOwner, takenKeys
-local function PlaceProfessionKey()
-	if InCombatLockdown() then return U.AfterFight("professionsKey", PlaceProfessionKey) end
-	local keys = {}
-	if ns.On() and ns.Settings().takeKey and Replaces() and ns.Professions()[1] and GetBindingKey then
-		keys = { GetBindingKey("TOGGLEPROFESSIONBOOK") }
-	end
-	local words = table.concat(keys, ",")
-	if words == (takenKeys or "") then return end
-	takenKeys = words
-	keyOwner = keyOwner or CreateFrame("Frame")
-	U.Safe(ClearOverrideBindings, keyOwner)
-	for _, key in ipairs(keys) do U.Safe(SetOverrideBinding, keyOwner, false, key, "WANDERERPROFESSIONS_TOGGLE") end
-end
+local keys -- (Skin.TakeGameKeys: the game's key for the professions opens the workbench; made in Init)
 
 local readSoon = U and U.Debounce(0.1, function()
 	if atBench then
@@ -2043,17 +2001,15 @@ local readSoon = U and U.Debounce(0.1, function()
 	end
 end)
 
-local function OnEvent(_, event, unit, second, spell, fourth)
+local function OnEvent(_, event, unit, second, spell)
 	-- (always: the game's window must come back even when the addon was switched off meanwhile)
 	if event == "TRADE_SKILL_CLOSE" then return Leave() end
-	if event == "UPDATE_BINDINGS" or event == "PLAYER_ENTERING_WORLD" then return PlaceProfessionKey() end
 	if event == "SKILL_LINES_CHANGED" then
-		PlaceProfessionKey()
+		keys.Apply()
 		if ns.On() then ns.SkillsChanged() end
 	end
 	if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then return ns.ForgetBlocked(unit, second) end
 	if not ns.On() then return end
-	if event == "CHAT_MSG_ADDON" then return ns.OnGuildMessage(unit, second, spell, fourth) end
 	if event == "UNIT_SPELLCAST_START" then return ns.CraftStarted(U.Clean(spell)) end
 	if event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then return ns.CraftStopped(U.Clean(spell)) end
 	if event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then return ns.ReadMerchant() end
@@ -2071,7 +2027,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 31 (Skin.Window, the one maker of every window): an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 32 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 34 then return W.Print(L.NEEDS_WANDERER) end
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	if W and W.Skin and W.Skin.PadStandIn then
 		W.Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
@@ -2112,8 +2068,8 @@ function ns.Init()
 			-- (the tracking: a notice when it is gone, on; the two taking turns for who has both trades, off)
 			local remind = o.Under(o.Checkbox("professions", "trackReminder", L.TRACK_REMINDER, L.TRACK_REMINDER_DESC, ns.TrackingChanged), enabled, on)
 			remind.usable = function() return ns.GatherJobs()[1] ~= nil end
-			local swap = o.Under(o.Checkbox("professions", "trackSwap", L.TRACK_SWAP, L.TRACK_SWAP_DESC, ns.TrackingChanged), enabled, on)
-			swap.usable = function() return ns.TrackingBoth() end
+			local alternate = o.Under(o.Checkbox("professions", "trackSwap", L.TRACK_SWAP, L.TRACK_SWAP_DESC, ns.TrackingChanged), enabled, on)
+			alternate.usable = function() return ns.TrackingBoth() end
 			local every = o.Under(o.Dropdown("PROFESSIONS_TRACK_EVERY", L.TRACK_EVERY, L.TRACK_EVERY_DESC, "12",
 				{ { "8", L.TRACK_SECONDS:format(8) }, { "12", L.TRACK_SECONDS:format(12) }, { "20", L.TRACK_SECONDS:format(20) },
 					{ "30", L.TRACK_SECONDS:format(30) } },
@@ -2121,7 +2077,7 @@ function ns.Init()
 				function(value)
 					local settings = W.Settings("professions")
 					if settings then settings.trackEvery = tonumber(value) or 12 end
-				end), swap, o.IsOn("professions", "trackSwap"))
+				end), alternate, o.IsOn("professions", "trackSwap"))
 			every.usable = function() return ns.TrackingBoth() end
 		end,
 	})
@@ -2138,11 +2094,28 @@ function ns.Init()
 		end
 		ns.Toggle()
 	end
+	swap = Skin.Swap({
+		frame = function() return _G.ProfessionsFrame end,
+		wanted = function() return atBench and ns.On() end,
+		choose = function() end, -- (this visit only: the choice is not kept)
+		link = L.TITLE, linkTip = L.BACK_TO_BENCH_DESC, point = { "TOPLEFT", "TOPRIGHT", 6, -4 },
+		onWanderer = ShowWorkbench,
+		onGame = function()
+			if window and window:IsShown() then
+				leaving = true
+				window:Hide()
+				leaving = false
+			end
+		end,
+	})
+	-- The game's key for the professions opens the workbench.
+	keys = Skin.TakeGameKeys({ key = "professionsKey", map = { TOGGLEPROFESSIONBOOK = "WANDERERPROFESSIONS_TOGGLE" },
+		wanted = function() return ns.On() and ns.Settings().takeKey and Replaces() and ns.Professions()[1] ~= nil end })
 	W.WhenLoaded("Blizzard_Professions", HookGameWindow)
 	-- (switched off with the workbench open: it goes, and the game's window comes back)
 	ns.OnChanged(function()
-		PlaceProfessionKey()
-		if placeGame then placeGame() end
+		keys.Apply()
+		swap:Place()
 		if window and window:IsShown() and not ns.On() then
 			leaving = true
 			window:Hide()
@@ -2155,7 +2128,7 @@ function ns.Init()
 	if W.OnCharacterForgotten then W.OnCharacterForgotten(ns.ForgetCharacter) end
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
-		"NEW_RECIPE_LEARNED", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "MERCHANT_SHOW", "MERCHANT_UPDATE", "CHAT_MSG_ADDON", "UPDATE_BINDINGS", "PLAYER_ENTERING_WORLD", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+		"NEW_RECIPE_LEARNED", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "MERCHANT_SHOW", "MERCHANT_UPDATE", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
 		pcall(events.RegisterEvent, events, event)
 	end
 	for _, event in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED" }) do

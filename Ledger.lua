@@ -287,8 +287,7 @@ end
 local function Names(list, note)
 	local words = {}
 	for _, who in ipairs(list) do
-		local r, g, b = U.ClassColor(who.class)
-		local name = r and U.Colorize(who.name, r, g, b) or who.name
+		local name = U.ClassName(who.name, who.class)
 		words[#words + 1] = note and name .. " " .. note(who) or name
 	end
 	return table.concat(words, ", ")

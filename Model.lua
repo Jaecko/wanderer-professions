@@ -254,13 +254,6 @@ end
 
 -- The recipes --------------------------------------------------------------------------------------------------
 
-local function SpellName(id)
-	if C_Spell and C_Spell.GetSpellName then return Clean(Safe(C_Spell.GetSpellName, id)) end
-end
-local function SpellIcon(id)
-	if C_Spell and C_Spell.GetSpellTexture then return Clean(Safe(C_Spell.GetSpellTexture, id)) end
-end
-
 local function Category(book, id)
 	local known = id and book.cats and book.cats[id]
 	if known then return known.name, known.order end
@@ -278,13 +271,13 @@ end
 
 local function Make(line, id, row, data, book)
 	local item = row and row.i or data and data.i
-	local name = row and row.nm or SpellName(id) or (item and U.ItemName(item))
+	local name = row and row.nm or U.SpellName(id) or (item and U.ItemName(item))
 	if not name then return nil end -- (a spell this client does not know)
 	row, data = row or EMPTY, data or EMPTY
 	local category, order = Category(book, row.c or data.c)
 	local confidence = "unknown"
 	if row.l or row.s then confidence = "read" elseif data.k then confidence = "data" end
-	return { line = line, id = id, name = name, icon = row.ic or (item and U.ItemIcon(item)) or SpellIcon(id), item = item,
+	return { line = line, id = id, name = name, icon = row.ic or (item and U.ItemIcon(item)) or U.SpellIcon(id), item = item,
 		made = row.n or data.n or 1, learned = row.l == 1, difficulty = row.d, category = category, order = order,
 		reagents = Reagents(row.r or data.r), orange = Orange(data), yellow = data.y, green = data.g, grey = data.e,
 		kind = data.k, cost = data.cost, teaches = data.b, places = data.p, sourceText = row.s, confidence = confidence,

@@ -164,8 +164,11 @@ local function CampView()
 			else
 				state = Skin.Colorize(can > 0 and L.PROGRESS_CAN:format(can) or L.PROGRESS_SHORT, can > 0 and "good" or "soft")
 			end
-			local blueprint = camp.blueprint and U.ItemName(camp.blueprint)
-			if camp.blueprint and not blueprint then U.LoadItem(camp.blueprint) end
+			local blueprint
+			if camp.blueprint then
+				local label, known = U.ItemLabel(camp.blueprint, ns.Changed)
+				blueprint = known and label or nil
+			end
 			rows[#rows + 1] = { order = camp.tier * 1000 + camp.skill, icon = recipe.icon, item = recipe.item, title = recipe.name, right = state,
 				note = L.CAMP_TIER:format(camp.tier, camp.skill) .. (blueprint and "  ·  " .. L.CAMP_BLUEPRINT:format(blueprint) or ""),
 				faded = not recipe.learned, onClick = function() ns.GoToRecipe(recipe.line, spell) end }
@@ -180,8 +183,7 @@ end
 local function WritRow(item, writ, held, mine)
 	local recipe = Describe(writ.spell)
 	if not recipe or not (held > 0 or (switches.writsAll and mine[recipe.line])) then return nil end
-	local name = U.ItemName(item)
-	if not name then U.LoadItem(item) end
+	local name = U.ItemLabel(item, ns.Changed)
 	local product = recipe.item and U.ItemName(recipe.item) or recipe.name
 	local can = recipe.learned and ns.CanMake(recipe) or 0
 	local state

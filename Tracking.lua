@@ -26,13 +26,13 @@ local blocked = false -- (the game refused an addon's change: nothing more is tr
 local jobs, jobsAt = { false, false }, -1
 local elapsed, expected, failures = 0, nil, 0
 local mineUntil, settleUntil, pauseUntil = 0, 0, 0
-local pending, toldAt = false, nil
+local toldAt
 
 local function Api(name) return (_G.C_Minimap and _G.C_Minimap[name]) or _G[name] end
 local function Now() return GetTime() end
 
 local function SpellName(id)
-	local name = _G.C_Spell and _G.C_Spell.GetSpellName and Clean(Safe(_G.C_Spell.GetSpellName, id)) or Clean(Safe(_G.GetSpellInfo, id))
+	local name = U.SpellName(id)
 	return type(name) == "string" and name:lower() or nil
 end
 
@@ -175,7 +175,6 @@ local function Restore(kind)
 end
 
 local function Remind(occasion)
-	pending = false
 	local settings = Settings()
 	if not (settings and settings.trackReminder) or Swapping() or not (W and W.Toast) then return end
 	if occasion == "trip" and toldAt and Now() - toldAt < ZONE_REMINDER_EVERY then return end
@@ -197,10 +196,16 @@ local function Remind(occasion)
 	})
 end
 
-local function RemindSoon(occasion, delay)
-	if pending then return end
-	pending = true
-	C_Timer.After(delay, function() Remind(occasion) end)
+-- (the first occasion asked for wins until the notice is made)
+local askedFor
+local remindLater = U.Debounce(SETTLE - 1, function()
+	local occasion = askedFor
+	askedFor = nil
+	Remind(occasion)
+end)
+local function RemindSoon(occasion)
+	askedFor = askedFor or occasion
+	remindLater()
 end
 
 -- The events --------------------------------------------------------------------------------------------------
@@ -228,11 +233,11 @@ local function OnEvent(_, event, arg1, arg2)
 	settleUntil = Now() + SETTLE
 	jobsAt = -1
 	if event == "PLAYER_ENTERING_WORLD" then
-		if arg1 or arg2 then return RemindSoon("login", SETTLE - 1) end
-		return RemindSoon("trip", SETTLE - 1)
+		if arg1 or arg2 then return RemindSoon("login") end
+		return RemindSoon("trip")
 	end
-	if event == "ZONE_CHANGED_NEW_AREA" then return RemindSoon("trip", SETTLE - 1) end
-	RemindSoon("back", SETTLE - 1) -- (PLAYER_ALIVE, PLAYER_UNGHOST)
+	if event == "ZONE_CHANGED_NEW_AREA" then return RemindSoon("trip") end
+	RemindSoon("back") -- (PLAYER_ALIVE, PLAYER_UNGHOST)
 end
 
 local EVENTS = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_ALIVE", "PLAYER_UNGHOST", "MINIMAP_UPDATE_TRACKING",
@@ -252,7 +257,6 @@ function ns.TrackingChanged()
 	elseif registered then
 		events:UnregisterAllEvents()
 		registered = false
-		pending = false
 	end
 	if swap and not ticker and C_Timer and C_Timer.NewTicker then
 		jobsAt, elapsed, failures, expected = -1, 0, 0, nil
@@ -269,7 +273,7 @@ function ns.InitTracking()
 	-- (a session that begins with the character already in the world)
 	if registered and IsLoggedIn and IsLoggedIn() then
 		settleUntil = Now() + SETTLE
-		RemindSoon("login", SETTLE - 1)
+		RemindSoon("login")
 	end
 end
 
