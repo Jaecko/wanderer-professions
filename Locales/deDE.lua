@@ -230,4 +230,9 @@ ns.LOCALES.deDE = {
 	PLAN_TARGET_DESC = "Verschiebt die zu erreichende Fertigkeit.",
 	PLAN_SHOP_DESC = "Schickt, was über Taschen und Bank hinaus fehlt, an die Einkaufsliste von Wanderer Auction. Nichts wird gekauft.",
 	PLAN_NOTE = "Plan: %s",
+	VERDICT_LEARN = "ein Rezept, das du lernen kannst",
+	VERDICT_LEARN_LATER = "ein Rezept, das du bei %d Fertigkeit lernen kannst",
+	VERDICT_LEARN_OF = "ein Rezept, das %s lernen kann",
+	VERDICT_ALL_KNOW = "alle deine Charaktere mit diesem Beruf kennen es",
+	VERDICT_SKILL_UP = "%s: %d deiner Rezepte steigern damit noch die Fertigkeit",
 }

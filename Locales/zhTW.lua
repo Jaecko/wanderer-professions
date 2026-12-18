@@ -230,4 +230,9 @@ ns.LOCALES.zhTW = {
 	PLAN_TARGET_DESC = "調整要達到的技能。",
 	PLAN_SHOP_DESC = "把背包與銀行之外缺少的材料傳送到 Wanderer Auction 的購物清單。不會購買任何東西。",
 	PLAN_NOTE = "計畫：%s",
+	VERDICT_LEARN = "你可以學會的配方",
+	VERDICT_LEARN_LATER = "技能達到 %d 時可學會的配方",
+	VERDICT_LEARN_OF = "%s 可以學會的配方",
+	VERDICT_ALL_KNOW = "你所有擁有此專業的角色都已學會",
+	VERDICT_SKILL_UP = "%s：你的 %d 個配方仍能藉此提升技能",
 }

@@ -230,4 +230,9 @@ ns.LOCALES.koKR = {
 	PLAN_TARGET_DESC = "도달할 숙련도를 바꿉니다.",
 	PLAN_SHOP_DESC = "가방과 은행에 없는 부족분을 Wanderer Auction의 구매 목록으로 보냅니다. 아무것도 구매되지 않습니다.",
 	PLAN_NOTE = "계획: %s",
+	VERDICT_LEARN = "배울 수 있는 제조법",
+	VERDICT_LEARN_LATER = "숙련도 %d에 배울 수 있는 제조법",
+	VERDICT_LEARN_OF = "%s이(가) 배울 수 있는 제조법",
+	VERDICT_ALL_KNOW = "이 전문 기술을 가진 내 모든 캐릭터가 알고 있음",
+	VERDICT_SKILL_UP = "%s: 내 제조법 %d개가 아직 이것으로 숙련도를 올림",
 }

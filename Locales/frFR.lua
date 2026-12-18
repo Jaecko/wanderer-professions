@@ -230,4 +230,9 @@ ns.LOCALES.frFR = {
 	PLAN_TARGET_DESC = "Déplace la compétence à atteindre.",
 	PLAN_SHOP_DESC = "Envoie ce qui manque, en plus de vos sacs et de votre banque, dans la liste d'achats de Wanderer Auction. Rien n'est acheté.",
 	PLAN_NOTE = "Plan : %s",
+	VERDICT_LEARN = "une recette que vous pouvez apprendre",
+	VERDICT_LEARN_LATER = "une recette à apprendre à %d de compétence",
+	VERDICT_LEARN_OF = "une recette que %s peut apprendre",
+	VERDICT_ALL_KNOW = "tous vos personnages de ce métier la connaissent",
+	VERDICT_SKILL_UP = "%s : %d de vos recettes font encore monter la compétence avec",
 }

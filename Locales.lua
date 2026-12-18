@@ -234,6 +234,11 @@ local LOCALES = {
 		PLAN_TARGET_DESC = "Moves the skill to reach.",
 		PLAN_SHOP_DESC = "Sends what is missing, beyond your bags and bank, to Wanderer Auction's shopping list. Nothing is bought.",
 		PLAN_NOTE = "Plan: %s",
+		VERDICT_LEARN = "a recipe you can learn",
+		VERDICT_LEARN_LATER = "a recipe you can learn at skill %d",
+		VERDICT_LEARN_OF = "a recipe %s can learn",
+		VERDICT_ALL_KNOW = "all of your characters with this profession know it",
+		VERDICT_SKILL_UP = "%s: %d of your recipes still give skill with it",
 	},
 }
 ns.LOCALES = LOCALES

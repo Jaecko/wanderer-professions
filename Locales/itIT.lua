@@ -230,4 +230,9 @@ ns.LOCALES.itIT = {
 	PLAN_TARGET_DESC = "Sposta l'abilità da raggiungere.",
 	PLAN_SHOP_DESC = "Invia ciò che manca, oltre a borse e banca, alla lista della spesa di Wanderer Auction. Non si compra nulla.",
 	PLAN_NOTE = "Piano: %s",
+	VERDICT_LEARN = "una ricetta che puoi imparare",
+	VERDICT_LEARN_LATER = "una ricetta che puoi imparare con abilità %d",
+	VERDICT_LEARN_OF = "una ricetta che %s può imparare",
+	VERDICT_ALL_KNOW = "tutti i tuoi personaggi con questa professione la conoscono",
+	VERDICT_SKILL_UP = "%s: %d delle tue ricette fanno ancora salire l'abilità con questo",
 }

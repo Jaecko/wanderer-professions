@@ -230,4 +230,9 @@ ns.LOCALES.esES = {
 	PLAN_TARGET_DESC = "Mueve la habilidad que alcanzar.",
 	PLAN_SHOP_DESC = "Envía lo que falta, además de tus bolsas y tu banco, a la lista de compras de Wanderer Auction. No se compra nada.",
 	PLAN_NOTE = "Plan: %s",
+	VERDICT_LEARN = "una receta que puedes aprender",
+	VERDICT_LEARN_LATER = "una receta que puedes aprender con %d de habilidad",
+	VERDICT_LEARN_OF = "una receta que %s puede aprender",
+	VERDICT_ALL_KNOW = "todos tus personajes con esta profesión la conocen",
+	VERDICT_SKILL_UP = "%s: %d de tus recetas aún dan habilidad con ello",
 }

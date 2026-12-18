@@ -273,10 +273,10 @@ function ns.Holders(spell)
 		if book then
 			any = true
 			if knows then
-				found.known[#found.known + 1] = { name = who.name, class = who.class }
+				found.known[#found.known + 1] = { name = who.name, class = who.class, me = who.me }
 			elseif rank and (not faction or tostring(who.faction or ""):sub(1, 1) == faction) then
 				local skill = data.o or 0
-				found.learn[#found.learn + 1] = { name = who.name, class = who.class, skill = skill, short = math.max(0, skill - rank) }
+				found.learn[#found.learn + 1] = { name = who.name, class = who.class, skill = skill, short = math.max(0, skill - rank), me = who.me }
 			end
 		end
 	end
@@ -293,8 +293,46 @@ local function Names(list, note)
 	return table.concat(words, ", ")
 end
 
+-- Wanderer's verdict on items (API 35): a recipe one of your characters can still learn (or that all of them who
+-- have the profession know); a reagent of recipes that still give you skill points.
+local SKILL_COLORS = { orange = true, yellow = true, green = true }
+local function Verdict(item)
+	if not ns.On() then return nil end
+	local reasons = {}
+	local spell = SpellOfRecipeItem(item.id)
+	local who = spell and ns.Holders(spell)
+	if who then
+		for _, one in ipairs(who.learn) do
+			if one.me then
+				reasons[#reasons + 1] = { keep = true, weight = 80,
+					text = one.short > 0 and L.VERDICT_LEARN_LATER:format(one.skill) or L.VERDICT_LEARN }
+			else
+				reasons[#reasons + 1] = { keep = true, weight = 50, text = L.VERDICT_LEARN_OF:format(U.ClassName(one.name, one.class)) }
+			end
+		end
+		if not who.learn[1] and who.known[1] then reasons[#reasons + 1] = { keep = false, weight = 45, text = L.VERDICT_ALL_KNOW } end
+	end
+	for _, trade in ipairs(U.Professions()) do
+		local list = trade.line and ns.Recipes(trade.line)
+		local count = 0
+		for _, recipe in ipairs(list or EMPTY) do
+			if recipe.learned and SKILL_COLORS[ns.Color(recipe, trade.rank) or ""] then
+				for _, reagent in ipairs(recipe.reagents) do
+					if reagent.id == item.id then
+						count = count + 1
+						break
+					end
+				end
+			end
+		end
+		if count > 0 then reasons[#reasons + 1] = { keep = true, weight = 75, text = L.VERDICT_SKILL_UP:format(trade.name, count) } end
+	end
+	return reasons
+end
+
 -- Over a recipe item: who knows it, who could learn it (an option, on).
 function ns.InitTooltip()
+	if W.ItemVerdict then W.ItemVerdict(Verdict, "professions") end
 	U.OnItemTooltip(function(tooltip, id)
 		if not (id and ns.On() and ns.Settings().recipeTip ~= false) then return false end
 		local spell = SpellOfRecipeItem(id)
