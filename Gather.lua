@@ -289,7 +289,18 @@ _G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, G
 	GatherKinds = function() return ns.GatherKinds() end, GatherZone = function(map) return ns.GatherZone(map) end,
 	GatherTip = function(name, line, written) return ns.GatherTip(name, line, written) end,
 	-- (spell -> { name = true }: who in the guild said they can make it, this session)
-	GuildAnswers = function() return ns.GuildAnswersAll and ns.GuildAnswersAll() or {} end }
+	GuildAnswers = function() return ns.GuildAnswersAll and ns.GuildAnswersAll() or {} end,
+	-- (the recipes this character learned, as the game showed them: their spell ids, for Wanderer Guild's sharing)
+	KnownRecipes = function()
+		local out = {}
+		for _, book in pairs(ns.DB and ns.DB().seen or {}) do
+			for id, row in pairs(type(book) == "table" and book.recipes or {}) do
+				if type(row) == "table" and row.l then out[#out + 1] = id end
+			end
+		end
+		table.sort(out)
+		return out
+	end }
 
 -- The setting changed: the maps draw their spots again (Wanderer Maps, when it is there).
 function ns.GatherChanged()
