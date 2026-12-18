@@ -617,8 +617,8 @@ local function PeopleWords(recipe)
 	local guild = {}
 	local seen = {}
 	for name in pairs(ns.GuildAnswers(recipe.id)) do seen[name] = true end
-	-- (with Wanderer Guild: the members who share the recipes they know)
-	local shared = rawget(_G, "WandererGuild")
+	-- (with Wanderer Guilds: the members who share the recipes they know)
+	local shared = rawget(_G, "WandererGuilds")
 	if type(shared) == "table" and shared.Crafters then
 		for _, name in ipairs(shared.Crafters(recipe.id) or {}) do seen[name] = true end
 	end

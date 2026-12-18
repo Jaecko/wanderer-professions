@@ -290,7 +290,7 @@ _G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, G
 	GatherTip = function(name, line, written) return ns.GatherTip(name, line, written) end,
 	-- (spell -> { name = true }: who in the guild said they can make it, this session)
 	GuildAnswers = function() return ns.GuildAnswersAll and ns.GuildAnswersAll() or {} end,
-	-- (the recipes this character learned, as the game showed them: their spell ids, for Wanderer Guild's sharing)
+	-- (the recipes this character learned, as the game showed them: their spell ids, for Wanderer Guilds's sharing)
 	KnownRecipes = function()
 		local out = {}
 		for _, book in pairs(ns.DB and ns.DB().seen or {}) do
