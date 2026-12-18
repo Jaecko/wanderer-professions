@@ -1904,8 +1904,6 @@ local function Create()
 		point = { "CENTER", UIParent, "CENTER", 0, 30 }, save = "professionsPos", key = "professions",
 		width = WIDTH, height = Height(), minWidth = WIDTH_LEAST,
 		minHeight = HEIGHT_LEAST - shorter, maxWidth = WIDTH_MOST, maxHeight = HEIGHT_MOST - shorter,
-		-- (the book's spells are secure buttons outside the window, over its rows: the controller's all the same)
-		pad = { outside = function() return { ns.bookCarrier } end },
 		Build = Build, Layout = Layout })
 end
 
@@ -2066,7 +2064,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 31 (Skin.Window, the one maker of every window): an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 31 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 32 then return W.Print(L.NEEDS_WANDERER) end
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	if W and W.Skin and W.Skin.PadStandIn then
 		W.Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",

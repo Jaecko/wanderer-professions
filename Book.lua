@@ -156,34 +156,13 @@ local function PickUp(id)
 	if _G.PickupSpell then return _G.PickupSpell(id) end
 end
 
--- The secure buttons are not children of the window: a protected child makes the window and the page protected too
--- (no showing, hiding or moving them in a fight, ADDON_ACTION_BLOCKED at every redraw). They hang on this carrier, a
--- frame of their own on the screen, put over their rows out of a fight and shown only while the page is.
-local CARRIER_DRIVER = "[combat] on; off"
-local CARRIER_SNIPPET = [[
-	if newstate == "on" then self:Hide() elseif self:GetAttribute("wanted") then self:Show() end
-]]
-ns.CARRIER_DRIVER, ns.CARRIER_SNIPPET = CARRIER_DRIVER, CARRIER_SNIPPET -- (tests)
-
-local function Carrier(row)
+-- The secure buttons are not children of the window: they hang on the kit's carrier (Skin.SecureCarrier), shown only
+-- while the page is, hidden in a fight by the game's state driver, reached by the controller as the window's own.
+local function Carrier()
 	if carrier then return carrier end
-	carrier = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+	carrier = Skin.SecureCarrier(ns.Window(), { shown = function() return page ~= nil and page.frame:IsVisible() end,
+		place = function() ns.BookPlace() end })
 	ns.bookCarrier = carrier
-	carrier:SetFrameStrata(row:GetFrameStrata())
-	carrier:Hide()
-	-- (the game's own state driver, which may act in a fight: the buttons are hidden as it starts, so none is seen nor
-	-- clicked meanwhile, and shown again as it ends only if the page is on screen: "wanted", set out of a fight)
-	carrier:SetAttribute("wanted", false)
-	carrier:SetAttribute("_onstate-combat", CARRIER_SNIPPET)
-	if rawget(_G, "RegisterStateDriver") then _G.RegisterStateDriver(carrier, "combat", CARRIER_DRIVER) end
-	local since = 0
-	carrier:SetScript("OnUpdate", function(_, elapsed)
-		since = since + elapsed
-		if since < 0.2 then return end
-		since = 0
-		-- (a window dragged or rescaled: the buttons follow it)
-		if not InCombatLockdown() then ns.BookPlace() end
-	end)
 	return carrier
 end
 
@@ -207,21 +186,15 @@ function ns.BookPlace()
 	end
 end
 
--- What the carrier shows: the page, while it is on screen. In a fight the state driver keeps it hidden and nothing is
--- touched (a protected frame is neither shown nor hidden by us then): what the page became meanwhile is told as it ends.
+-- What the carrier shows: the page, while it is on screen (the kit's carrier, out of a fight).
 local function Sync()
-	if not (carrier and page) then return end
-	if InCombatLockdown() then return U.AfterFight("professionsBookCarrier", Sync) end
-	local want = page.frame:IsVisible() and true or false
-	carrier:SetAttribute("wanted", want)
-	carrier:SetShown(want)
-	if want then ns.BookPlace() end
+	if carrier and page then carrier:Sync() end
 end
 
 -- One spell's button: the game's own secure button, so a click (the mouse's, or the controller's, which clicks it by
 -- name) casts it as a bar's button would. Made out of a fight only. Its attributes are set out of a fight only.
 local function NewSpellButton(row, rowNumber, number)
-	local ok, button = pcall(CreateFrame, "Button", "WandererProfessionsBook" .. rowNumber .. "Spell" .. number, Carrier(row), "SecureActionButtonTemplate")
+	local ok, button = pcall(CreateFrame, "Button", "WandererProfessionsBook" .. rowNumber .. "Spell" .. number, Carrier(), "SecureActionButtonTemplate")
 	if not ok or not button then return nil end
 	button:SetSize(SPELL, SPELL)
 	button:RegisterForClicks("LeftButtonUp")
