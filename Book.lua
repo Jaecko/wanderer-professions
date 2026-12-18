@@ -193,7 +193,7 @@ end
 
 -- One spell's button: the game's own secure button, so a click (the mouse's, or the controller's, which clicks it by
 -- name) casts it as a bar's button would. Made out of a fight only. Its attributes are set out of a fight only.
-local function NewSpellButton(row, rowNumber, number)
+local function NewSpellButton(_, rowNumber, number)
 	local ok, button = pcall(CreateFrame, "Button", "WandererProfessionsBook" .. rowNumber .. "Spell" .. number, Carrier(), "SecureActionButtonTemplate")
 	if not ok or not button then return nil end
 	button:SetSize(SPELL, SPELL)
