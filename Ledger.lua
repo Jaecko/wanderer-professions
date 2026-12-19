@@ -339,6 +339,13 @@ function ns.InitTooltip()
 		local who = spell and ns.Holders(spell)
 		if not who then return false end
 		local r, g, b = W.Skin.RGB("soft")
+		-- (Wanderer's verdict shown: who can learn it, or that everyone knows it, is said there; only who knows it
+		-- stays here, beside those who can learn it)
+		if W.ItemVerdictShown and W.ItemVerdictShown() then
+			if not (who.known[1] and who.learn[1]) then return false end
+			tooltip:AddLine(L.TIP_KNOWN_BY:format(Names(who.known)), r, g, b, true)
+			return true
+		end
 		if who.known[1] then tooltip:AddLine(L.TIP_KNOWN_BY:format(Names(who.known)), r, g, b, true) end
 		if who.learn[1] then
 			tooltip:AddLine(L.TIP_CAN_LEARN:format(Names(who.learn, function(one)
