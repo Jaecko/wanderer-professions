@@ -2031,7 +2031,7 @@ function ns.Init()
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	if W and W.Skin and W.Skin.PadStandIn then
 		W.Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
-			wanted = function() return ns.On() and Replaces() and ns.Professions()[1] ~= nil end,
+			wanted = function() return ns.On() and Replaces() end,
 			game = function()
 				local book = _G.ProfessionsBookFrame
 				return book and book:IsShown() and book or _G.ProfessionsFrame
@@ -2110,7 +2110,7 @@ function ns.Init()
 	})
 	-- The game's key for the professions opens the workbench.
 	keys = Skin.TakeGameKeys({ key = "professionsKey", map = { TOGGLEPROFESSIONBOOK = "WANDERERPROFESSIONS_TOGGLE" },
-		wanted = function() return ns.On() and ns.Settings().takeKey and Replaces() and ns.Professions()[1] ~= nil end })
+		wanted = function() return ns.On() and ns.Settings().takeKey and Replaces() end })
 	W.WhenLoaded("Blizzard_Professions", HookGameWindow)
 	-- (switched off with the workbench open: it goes, and the game's window comes back)
 	ns.OnChanged(function()
