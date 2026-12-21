@@ -346,6 +346,8 @@ function ns.InitTooltip()
 			tooltip:AddLine(L.TIP_KNOWN_BY:format(Names(who.known)), r, g, b, true)
 			return true
 		end
+		-- (a block of its own; beside the verdict above, it stays in the verdict's)
+		if (who.known[1] or who.learn[1]) and U.TooltipBlock then U.TooltipBlock(tooltip) end
 		if who.known[1] then tooltip:AddLine(L.TIP_KNOWN_BY:format(Names(who.known)), r, g, b, true) end
 		if who.learn[1] then
 			tooltip:AddLine(L.TIP_CAN_LEARN:format(Names(who.learn, function(one)
