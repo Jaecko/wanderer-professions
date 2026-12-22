@@ -2022,6 +2022,12 @@ function ns.Open()
 	if window:IsShown() then ns.Draw() else window:Show() end
 end
 
+-- A recipe on the bench, from another addon's window.
+function ns.OpenRecipe(line, id)
+	ns.Open()
+	if ns.On() then ns.GoToRecipe(line, id) end
+end
+
 ns.State = function() return { current = current, mode = swap and swap.game and "game" or "wanderer", atBench = atBench, entries = entries, ui = ui } end -- (tests)
 
 -- Init -----------------------------------------------------------------------------------------------------------
@@ -2064,8 +2070,8 @@ end
 
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
-	-- (built on Wanderer's API 38, Skin.Slider: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 38 then return W.Print(L.NEEDS_WANDERER) end
+	-- (built on Wanderer's API 39, the gear sources: an older Wanderer is only asked to update, nothing of it is called)
+	if (W.API or 1) < 39 then return W.Print(L.NEEDS_WANDERER) end
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
 		wanted = function() return ns.On() and Replaces() end,
@@ -2164,6 +2170,7 @@ function ns.Init()
 			leaving = false
 		end
 	end)
+	ns.InitGearOffers()
 	ns.InitGuild()
 	ns.InitTracking()
 	ns.InitTooltip()

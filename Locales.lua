@@ -8,7 +8,7 @@ local LOCALES = {
 	enUS = {
 		TITLE = "Workbench",
 		ADDON = "Wanderer Professions",
-		NEEDS_WANDERER = "Professions needs a newer Wanderer (1.4.241 or later): update it.",
+		NEEDS_WANDERER = "Professions needs a newer Wanderer (1.4.243 or later): update it.",
 		ENABLE = "Switch on Wanderer Professions",
 		ENABLE_DESC = "Your professions on one workbench. Off: nothing of it runs.",
 		REPLACE = "The workbench in place of the game's window",
@@ -244,6 +244,13 @@ local LOCALES = {
 		GUILD_NOBODY = "In the guild: no answer.",
 		GUILD_SOON = "One question at a time: ask again in %d s.",
 		READING_RECIPES = "Reading your recipes",
+		NEXT_SKILL = "At skill %d (yours: %d)",
+		NEXT_LEARN = "To learn: %s",
+		NEXT_MISSING = "You know the recipe, missing: %s",
+		NEXT_CAN = "You have everything to make it",
+		NEXT_OPEN = "Open the workbench",
+		NEXT_OPEN_DESC = "The recipe on the workbench.",
+		NEXT_UNREAD = "Open these professions once to see their recipes: %s.",
 	},
 }
 ns.LOCALES = LOCALES
