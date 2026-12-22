@@ -481,6 +481,20 @@ function ns.ToShopping(recipe, times)
 	return sent
 end
 
+-- Every item your recipes make (WandererProfessions.Crafts), those whose reagents are known.
+function ns.LearnedCrafts()
+	local list = {}
+	for _, trade in ipairs(Trades()) do
+		for _, recipe in ipairs(ns.Recipes(trade.line) or EMPTY) do
+			if recipe.learned and recipe.item and recipe.reagents[1] then
+				list[#list + 1] = { id = recipe.item, made = recipe.made, name = recipe.name, trade = trade.name, reagents = recipe.reagents,
+					can = ns.CanMake(recipe), open = function() ns.OpenRecipe(recipe.line, recipe.id) end, shop = function() return ns.ToShopping(recipe, 1) end }
+			end
+		end
+	end
+	return list
+end
+
 -- Never a route: the two or three crafts that help now. Those of a sure point first, then what you can already
 -- make, then the cheapest when the prices are known.
 function ns.Suggestions(line)
