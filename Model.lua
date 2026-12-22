@@ -49,8 +49,10 @@ local function DB()
 end
 ns.DB = DB
 
-function ns.Settings() return W.Settings("professions") or EMPTY end
-function ns.On() return ns.Settings().enabled and true or false end
+-- (the family's common start: the settings, the switch, "turned off" said as every addon says it)
+local kit = W and W.ExtensionKit and W.ExtensionKit("professions", L) or {}
+function ns.Settings() return kit.Settings and kit.Settings() or EMPTY end
+ns.On, ns.SayOff = kit.On or function() return false end, kit.SayOff or function() end
 
 -- What changes the window: redrawn once, a moment later.
 local listeners = {}
@@ -75,11 +77,10 @@ local function PoisonsEntry()
 	local info = ui and ui.GetProfessionInfoBySkillLineID and Safe(ui.GetProfessionInfoBySkillLineID, POISONS_LINE)
 	info = type(info) == "table" and info or EMPTY
 	local name = Clean(info.professionName)
-	if not name and C_Spell and C_Spell.GetSpellName then name = Clean(Safe(C_Spell.GetSpellName, POISONS_SPELL)) end
+	name = name or U.SpellName(POISONS_SPELL)
 	if not name then return nil end
-	local icon = C_Spell and C_Spell.GetSpellTexture and Clean(Safe(C_Spell.GetSpellTexture, POISONS_SPELL))
 	local rank = tonumber(Clean(info.skillLevel)) or 0
-	return { name = name, icon = icon or POISONS_ICON, rank = rank, most = tonumber(Clean(info.maxSkillLevel)) or rank,
+	return { name = name, icon = U.SpellIcon(POISONS_SPELL) or POISONS_ICON, rank = rank, most = tonumber(Clean(info.maxSkillLevel)) or rank,
 		line = POISONS_LINE, primary = false, noRank = true }
 end
 
@@ -328,9 +329,11 @@ function ns.PreviewRank() return preview end
 function ns.SetPreviewRank(rank) preview = rank end
 
 -- A recipe's color for this skill: "red" (not reachable yet), orange, yellow, green, grey; nil when nothing says.
-function ns.Color(recipe, rank)
-	rank = preview or rank
-	if not preview and recipe.line == live and recipe.difficulty then return DIFFICULTIES[recipe.difficulty] end
+-- real: at your own skill, whatever skill the bench is looking at.
+function ns.Color(recipe, rank, real)
+	local seen = not real and preview or nil
+	rank = seen or rank
+	if not seen and recipe.line == live and recipe.difficulty then return DIFFICULTIES[recipe.difficulty] end
 	if rank and recipe.yellow and recipe.grey then
 		if recipe.orange and rank < recipe.orange then return "red" end
 		if rank < recipe.yellow then return "orange" end
@@ -386,7 +389,7 @@ function ns.Unmet(recipe)
 	for _, need in ipairs(ns.Requirements(recipe)) do
 		if not need.met then names[#names + 1] = need.name end
 	end
-	return names[1] and table.concat(names, ", ") or nil
+	return names[1] and table.concat(names, ", ") or nil, names
 end
 
 -- The share of the reagents of one craft you carry (0 to 1).
@@ -396,6 +399,11 @@ function ns.Share(recipe)
 		have, need = have + math.min(ns.Owned(reagent.id), reagent.need), need + reagent.need
 	end
 	return need > 0 and have / need or 0
+end
+
+-- The way to a place where a recipe is had (words: what is there); said when the map cannot take it.
+function ns.GoThere(map, x, y, title, words)
+	if not U.Go(map, x, y, title, { label = words }) then W.Print(L.PIN_FAILED) end
 end
 
 -- What a finished item does once made: how it binds, the armor it is ("BIND_PICKUP" or "BIND_EQUIP", a word).
@@ -414,7 +422,25 @@ function ns.Joined(...)
 		local word = select(index, ...)
 		if word and word ~= "" then parts[#parts + 1] = word end
 	end
-	return table.concat(parts, "  ·  ")
+	return table.concat(parts, U.SEPARATOR)
+end
+
+-- Names on one line: as many as its room holds, the others counted ("+ 3"). words(list): the line around them.
+-- True when some are only counted (the caller's tooltip has them all).
+function ns.FitNames(text, names, room, words)
+	local function Fits(count)
+		local list = table.concat(names, ", ", 1, count) .. (count < #names and " + " .. #names - count or "")
+		text:SetText(words and words(list) or list)
+		return U.Measure(text, "GetStringWidth", 0) <= room
+	end
+	if #names < 2 or Fits(#names) then
+		if #names == 1 then Fits(1) end
+		return false
+	end
+	local count = 1
+	while count + 1 < #names and Fits(count + 1) do count = count + 1 end
+	Fits(count)
+	return true
 end
 
 -- Your other characters holding it (Wanderer Bags keeps that): { name, class, bags, bank }.
@@ -681,7 +707,7 @@ local forgetting -- { line, name, time, fallback }
 local function GamePopup()
 	local dialogs = _G.StaticPopupDialogs
 	if not (dialogs and _G.StaticPopup_Show and forgetting) then return false end
-	local name = U.UsingPad and U.UsingPad() and dialogs.UNLEARN_SKILL_GAMEPAD and "UNLEARN_SKILL_GAMEPAD" or "UNLEARN_SKILL"
+	local name = U.UsingPad() and dialogs.UNLEARN_SKILL_GAMEPAD and "UNLEARN_SKILL_GAMEPAD" or "UNLEARN_SKILL"
 	if not dialogs[name] then return false end
 	forgetting.fallback = true
 	Safe(_G.StaticPopup_Show, name, forgetting.name, nil, forgetting.line)

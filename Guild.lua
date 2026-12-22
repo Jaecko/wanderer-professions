@@ -13,34 +13,52 @@ local PREFIX = "WProf2" -- (2: the kit's pieces on the wire, not understood by t
 local channel -- (the kit's addon channel, made in InitGuild)
 local ASK_EVERY = 10 -- seconds between two questions
 local MOST_WAIT = 2 -- seconds at most before an answer (not everyone at once)
+local LISTEN = 8 -- seconds the answers are waited for (that delay, and the channel's own pace)
 
-local answers, lastAsk = {}, 0
+local answers, asked, lastAsk = {}, {}, 0
+
+local function Live() return ns.On() and ns.Settings().guild and channel ~= nil end
 
 function ns.GuildAnswers(spell) return answers[spell] or {} end
 function ns.GuildAnswersAll() return answers end -- (Wanderer Guilds: the crafters found this session)
 
+-- Where your question about a recipe stands: "asking" while the answers may still come, "none" when nobody answered;
+-- nil when it was not asked, or was answered.
+function ns.GuildState(spell)
+	if not (asked[spell] and Live()) or next(answers[spell]) then return nil end
+	return time() - asked[spell] < LISTEN and "asking" or "none"
+end
+
 function ns.GuildAsk(spell)
-	if not (ns.Settings().guild and channel) then return false end
+	if not Live() then return false end
 	if not Clean(Safe(IsInGuild)) then
 		W.Print(L.GUILD_NONE)
 		return false
 	end
-	if time() - lastAsk < ASK_EVERY then return false end
+	local wait = ASK_EVERY - (time() - lastAsk)
+	if wait > 0 then
+		W.Print(L.GUILD_SOON:format(wait))
+		return false
+	end
 	lastAsk = time()
-	answers[spell] = {}
+	answers[spell], asked[spell] = {}, lastAsk
 	channel:Send("?" .. spell, "GUILD")
+	C_Timer.After(LISTEN + 1, ns.Changed) -- (nobody answered: said then)
+	ns.Changed()
 	return true
 end
 
+-- (as the game showed your books: a recipe of this world the data does not have counts too)
 local function Knows(spell)
-	local line = ns.LineOf(spell)
-	local book = line and ns.DB().seen[line]
-	local row = book and book.recipes[spell]
-	return row and row.l and true or false
+	for _, book in pairs(ns.DB().seen) do
+		local row = type(book) == "table" and book.recipes and book.recipes[spell]
+		if row and row.l then return true end
+	end
+	return false
 end
 
 local function OnMessage(sender, text, chatType)
-	if not ns.Settings().guild then return end
+	if not Live() then return end
 	local kind, number = text:match("^([?!])(%d+)$")
 	local spell = tonumber(number)
 	-- (a question comes from the guild, an answer to you alone: anything else is not one of ours)

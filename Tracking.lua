@@ -75,7 +75,7 @@ local function Jobs()
 	if jobsAt < 0 or now - jobsAt >= 30 then
 		jobsAt = now
 		jobs = { false, false }
-		for _, job in ipairs(ns.GatherJobs and ns.GatherJobs() or {}) do jobs[job.kind] = true end
+		for _, job in ipairs(ns.GatherJobs()) do jobs[job.kind] = true end
 	end
 	return jobs
 end
@@ -109,7 +109,7 @@ local function Flag(fn, ...) return Clean(Safe(fn, ...)) and true or false end
 -- Why the alternation waits now (nothing changes while one of these holds).
 local function Waiting()
 	if Now() < pauseUntil or Now() < settleUntil then return true end
-	if Flag(IsShiftKeyDown) or InCombatLockdown() or Flag(UnitAffectingCombat, "player") then return true end
+	if U.IsSkipping() or InCombatLockdown() or Flag(UnitAffectingCombat, "player") then return true end
 	if Flag(UnitIsDeadOrGhost, "player") or Flag(UnitOnTaxi, "player") or Flag(UnitInVehicle, "player") then return true end
 	if Flag(UnitCastingInfo, "player") or Flag(UnitChannelInfo, "player") or Flag(_G.SpellIsTargeting) then return true end
 	if (_G.LootFrame and _G.LootFrame:IsShown()) or Flag(IsResting) then return true end
@@ -176,7 +176,7 @@ end
 
 local function Remind(occasion)
 	local settings = Settings()
-	if not (settings and settings.trackReminder) or Swapping() or not (W and W.Toast) then return end
+	if not (settings and settings.trackReminder) or Swapping() then return end
 	if occasion == "trip" and toldAt and Now() - toldAt < ZONE_REMINDER_EVERY then return end
 	-- (one on now: that is the one you have, to be missed later)
 	local on = ActiveKind(Scan())
@@ -221,12 +221,19 @@ local function OnTracking()
 	if not active then ns.DB().trackHad = nil end
 end
 
+-- The change of tracking the game refused, by its name; an unnamed one only just after one of ours (this addon asks other
+-- things of the game: forgetting a profession, a craft).
+local function RefusedTracking(action)
+	if type(action) == "string" and action:find("SetTracking", 1, true) then return true end
+	return Now() < mineUntil and (type(action) ~= "string" or action:find("UNKNOWN", 1, true) ~= nil)
+end
+
 local function OnEvent(_, event, arg1, arg2)
 	if event == "MINIMAP_UPDATE_TRACKING" then return OnTracking() end
 	if event == "ADDON_ACTION_FORBIDDEN" or event == "ADDON_ACTION_BLOCKED" then
-		if arg1 == ADDON and not blocked then
+		if arg1 == ADDON and not blocked and RefusedTracking(arg2) then
 			blocked = true
-			if W and W.Print then W.Print(L.TRACK_BLOCKED) end
+			W.Print(L.TRACK_BLOCKED)
 		end
 		return
 	end

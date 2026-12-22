@@ -44,17 +44,6 @@ function ns.GatherJobs()
 	return jobs
 end
 
--- (an answer is kept only once the game gave one: a map not found yet is asked again)
-local mapOfZone = {}
-local function MapOf(area)
-	local map = mapOfZone[area]
-	if not map then
-		map = U.MapOfArea(area)
-		mapOfZone[area] = map or nil
-	end
-	return map
-end
-
 -- A place of the old map Forever redrew, on the new one (0 to 1): nil when the game cannot say.
 local function Redrawn(old, x, y, map)
 	local wy, wx = old[5] - (x / 100) * (old[5] - old[3]), old[4] - (y / 100) * (old[4] - old[2])
@@ -72,7 +61,7 @@ local function Nodes(map)
 		local entry = places[index] or EMPTY
 		for at = 1, #entry, 2 do
 			local zone, points = entry[at], entry[at + 1]
-			local zoneMap = MapOf(math.abs(zone))
+			local zoneMap = U.MapOfArea(math.abs(zone))
 			if zoneMap then resolved = resolved + 1 end
 			if zoneMap == map then
 				-- (a zone written negative: already on the map Forever redrew)
@@ -117,10 +106,9 @@ end
 -- The game is asked once for the herbs' names, for a character that gathers: they are known when a map is drawn.
 local asked = false
 local function AskNames()
-	local request = C_Item and C_Item.RequestLoadItemDataByID
-	if asked or not request then return end
+	if asked then return end
 	asked = true
-	for _, kind in ipairs(Data().t) do pcall(request, kind[2]) end
+	for _, kind in ipairs(Data().t) do U.LoadItem(kind[2]) end
 end
 
 -- The continent of a zone, as the game has it (nil: none, or the game cannot say).

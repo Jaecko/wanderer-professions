@@ -12,7 +12,9 @@ local U = W and W.Util
 local Skin = W and W.Skin
 
 local WIDTH, HEIGHT = 920, 600 -- (its first size)
-local WIDTH_LEAST, HEIGHT_LEAST, WIDTH_MOST, HEIGHT_MOST = 840, 570, 1500, 680 -- (the least and the greatest it is drawn to)
+-- (the least and the greatest it is drawn to; the least height: TOP, the stage with its cards at their least step on two
+-- columns, 502, and a margin of 22: lower, the queue would stand on the window's edge)
+local WIDTH_LEAST, HEIGHT_LEAST, WIDTH_MOST, HEIGHT_MOST = 840, 590, 1500, 680
 local LIST_LEAST, LIST_MOST = 230, 440 -- (the list's width: a third of what is left, between these)
 local TOP = 66 -- (under the heading)
 local GAME_TOP = 58 -- (the game look: the heading on the line of the cog, its bar and next rank under it)
@@ -21,31 +23,26 @@ local RAIL, RAIL_ROW = 48, 62
 local LIST_WIDTH = 270 -- (the list's width at the first size)
 local LIST_TOP = 80 -- (the search, the two switches, the skill to look at)
 local ROW_HEIGHT, HEADER_HEIGHT = 44, 24
-local CELL, MAX_CELLS = 48, 10 -- (a cell of the wall of icons; as many to a row as the list's width holds, up to these)
+local CELL, MAX_CELLS = 48, 10 -- (a cell of the wall of icons at its least, the width left shared between them; as many to a row as the list's width holds, up to these)
 local MAX_PROFESSIONS = 7
 local STAGE_GAP = 14
 local HERO_HEIGHT, PLATE = 160, 96
 local CARD_HEIGHT, MAX_CARDS = 42, 8 -- (a reagent's card, its step down the stage at the first size, and as many as are shown)
 local CARD_LEAST, CARD_MOST = 38, 54 -- (that step, down and up)
-local MAX_SUGGEST = 12 -- (the crafts that help now: as many as three lines of four)
+local MAX_SUGGEST = 3 -- (the crafts that help now, on one line: as many as the model gives)
 local TREE_ROW = 21
 local TREE_LEAST = 12 -- (a deep tree: its rows drawn closer, down to this height; more rows than that fit go by pages)
 local HIGHEST_SKILL = 300
 local PAGE_BUTTON = 46
-local HEAD_BUTTONS = 80 -- (the heading's buttons stand left of its "?" and its cog)
+local READ_MOST = 5 -- seconds a profession just opened may take to give its recipes
 local MAX_AMOUNT = 999 -- (what the amount's box holds)
 local SKILL_COLORS = ns.SKILL_COLORS
--- (the kit's gold, and its tints under the mouse and on the chosen row)
 local GOLD = Skin and Skin.COLORS.gold
--- (read as they are: an older Wanderer has neither)
-local HOVER, CHOSEN = Skin and rawget(Skin, "HOVER") or 0.05, Skin and rawget(Skin, "CHOSEN") or 0.1
--- (the game look drawn: the game's own rows, headers and pictures; an older Wanderer has no such look)
-local function GameLook() return Skin ~= nil and rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows() end
+-- (the game look drawn: the game's own rows, headers and pictures)
+local function GameLook() return Skin.GameWindows() end
 -- (the game look: the name in the game's bar, everything as much higher, the window as much less tall)
 local function Top() return GameLook() and GAME_TOP or TOP end
 local function Height() return HEIGHT - (TOP - Top()) end
--- (the heading's buttons: level with the cog in the game look)
-local function ButtonTop() return GameLook() and -3 or -8 end
 local SKILL_WORDS = { red = "COLOR_RED", orange = "COLOR_ORANGE", yellow = "COLOR_YELLOW", green = "COLOR_GREEN", grey = "COLOR_GREY" }
 local SKILL_TONES = { red = "red", orange = "gold", yellow = "gold", green = "green", grey = "grey" }
 local CONFIDENCE = { read = { "CHIP_READ", "CHIP_READ_DESC", "green" }, data = { "CHIP_DATA", "CHIP_DATA_DESC", "blue" },
@@ -53,6 +50,7 @@ local CONFIDENCE = { read = { "CHIP_READ", "CHIP_READ_DESC", "green" }, data = {
 
 local window, ui
 local current -- the skill line shown
+local openedAt -- (when the profession open in the game was: its recipes may take a moment)
 local picked = {} -- skill line -> the recipe chosen
 local picker -- (the enchant's item picker, made on first use further down)
 local query, onlyCan, asGrid = "", false, false
@@ -66,11 +64,14 @@ local swap -- (Skin.Swap: the game's window and ours, made in Init)
 local modelFailed, modelItem
 local showTree = false
 
+-- (the heading's buttons: where every window of the family has its "game window" button, left of the "?" and the cog;
+-- level with the cog in the game look)
+local function ButtonTop() return GameLook() and -3 or 2 - ui.margin end
+local function HeadButtons() return GameLook() and 80 or ui.margin + 54 end
+
 local function Replaces()
 	return ns.Settings().replace and true or false
 end
-
-local function SayOff() W.Print(L.OFF) end
 
 local function Paint(text, color)
 	if color then text:SetTextColor(color[1], color[2], color[3]) end
@@ -78,13 +79,11 @@ end
 
 local function LinkOf(item) return item and select(2, U.ItemInfo(item)) end
 
--- A link in the chat: Wanderer Chat's answer line first while you write in it (once, never twice), else the
--- game's chat box (opened when none is).
-local function ChatLink(link)
-	local chat = rawget(_G, "WandererChat")
-	if type(chat) == "table" and chat.Insert and chat.Insert(link) then return true end
-	return U.ChatInsert(link)
+-- What a recipe shows under the mouse: the item it makes, else the recipe itself.
+local function RecipeThing(recipe)
+	return recipe and (recipe.item or (recipe.id and "spell:" .. recipe.id)) or nil
 end
+local function RecipeTip(self) return RecipeThing(self.recipe) end
 
 -- The game's modified clicks on an item: Shift links it in the chat, Ctrl tries it on; true when done.
 local ItemClick = U and U.ItemClick
@@ -122,10 +121,10 @@ local function Passes(recipe)
 	if onlyCan and not (recipe.learned and ns.CanMake(recipe) > 0) then return false end
 	if query == "" then return true end
 	local folded = U.Fold(query)
-	if U.Matches(recipe.name, query, folded) then return true end
+	if U.Matches(recipe.name, folded, true) then return true end
 	for _, reagent in ipairs(recipe.reagents) do
 		local name = U.ItemName(reagent.id)
-		if name and U.Matches(name, query, folded) then return true end
+		if name and U.Matches(name, folded, true) then return true end
 	end
 	return false
 end
@@ -171,7 +170,7 @@ end
 local function ChooseRecipe(recipe, button)
 	if button == "LeftButton" and IsShiftKeyDown() then
 		local link = RecipeLink(recipe)
-		if link then ChatLink(link) end
+		if link then U.ChatInsert(link) end
 		return
 	end
 	picked[current] = recipe.id
@@ -189,6 +188,8 @@ local function NewHeader(parent)
 	header.text:SetPoint("LEFT", 4, -1)
 	header.text:SetPoint("RIGHT", -4, -1)
 	header.text:SetJustifyH("LEFT")
+	header.text:SetWordWrap(false)
+	Skin.Tooltip(header, function(self) return Skin.WholeTip(self.text, nil, self) end)
 	-- (the game look: the game's own list header, its ground and its gold words, as on its skills)
 	if GameLook() then
 		header.ground = header:CreateTexture(nil, "BACKGROUND")
@@ -228,29 +229,18 @@ local function NewRow(parent)
 	row.note = Skin.Text(row, "GameTooltipTextSmall", "muted")
 	row.note:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, 2)
 	row:SetScript("OnEnter", function(self)
-		if self.chosen then return end
-		-- (the game look: the game's own hover picture)
-		if GameLook() then Skin.HoverTint(self.ground) else self.ground:SetColorTexture(1, 1, 1, HOVER) end
+		if not self.chosen then Skin.HoverTint(self.ground) end
 	end)
 	row:SetScript("OnLeave", function(self) if not self.chosen then self.ground:SetColorTexture(0, 0, 0, 0) end end)
 	row:SetScript("OnClick", function(self, button) ChooseRecipe(self.recipe, button) end)
 	-- (what it makes, else the recipe itself: the game's own tooltip, as on the wall of icons)
-	Skin.ItemTooltip(row, function(self)
-		local recipe = self.recipe
-		return recipe and (recipe.item or (recipe.id and "spell:" .. recipe.id)) or nil
-	end, "ANCHOR_RIGHT")
+	Skin.ItemTooltip(row, RecipeTip, "ANCHOR_RIGHT")
 	return row
 end
 
 local function FillRow(row, recipe, chosen, rank)
 	row.recipe, row.chosen = recipe, chosen
-	if chosen and GameLook() then
-		Skin.ChosenTint(row.ground)
-	elseif chosen then
-		row.ground:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], CHOSEN)
-	else
-		row.ground:SetColorTexture(0, 0, 0, 0)
-	end
+	if chosen then Skin.ChosenTint(row.ground) else row.ground:SetColorTexture(0, 0, 0, 0) end
 	local can = recipe.learned and ns.CanMake(recipe) or 0
 	row.icon:Set(recipe.icon, Quality(recipe.item))
 	row.icon.texture:SetDesaturated(can == 0)
@@ -265,12 +255,9 @@ end
 
 local function NewGrid(parent)
 	local grid = CreateFrame("Frame", nil, parent)
-	grid:SetHeight(CELL)
 	grid.cells = {}
 	for index = 1, MAX_CELLS do
 		local cell = CreateFrame("Button", nil, grid)
-		cell:SetSize(CELL - 3, CELL - 3)
-		cell:SetPoint("TOPLEFT", (index - 1) * CELL, 0)
 		cell.icon = Skin.Icon(cell, CELL - 3)
 		cell.icon:SetAllPoints()
 		cell.icon:EnableMouse(false)
@@ -278,17 +265,18 @@ local function NewGrid(parent)
 		cell.count:SetPoint("BOTTOMRIGHT", -3, 3)
 		cell:SetScript("OnClick", function(self, button) ChooseRecipe(self.recipe, button) end)
 		-- (what it makes, else the recipe itself: the game's own tooltip, as on the stage)
-		Skin.ItemTooltip(cell, function(self)
-			local recipe = self.recipe
-			return recipe and (recipe.item or (recipe.id and "spell:" .. recipe.id)) or nil
-		end, "ANCHOR_RIGHT")
+		Skin.ItemTooltip(cell, RecipeTip, "ANCHOR_RIGHT")
 		grid.cells[index] = cell
 	end
 	return grid
 end
 
 local function FillGrid(grid, recipes, chosenId, rank)
+	local size = ui.m.cell
+	grid:SetHeight(size)
 	for index, cell in ipairs(grid.cells) do
+		cell:SetSize(size - 3, size - 3)
+		cell:SetPoint("TOPLEFT", (index - 1) * size, 0)
 		local recipe = recipes[index]
 		cell:SetShown(recipe ~= nil)
 		if recipe then
@@ -324,10 +312,18 @@ local function HideFrom(pool, used)
 	for index = used + 1, #pool do pool[index]:Hide() end
 end
 
+local function LineHeight(entry) return entry.header and HEADER_HEIGHT or entry.cells and ui.m.cell or ROW_HEIGHT end
+
 local function DrawList(recipe)
 	entries = Entries()
 	local room = ui.rows:GetHeight()
-	offset = math.max(0, math.min(offset, #entries - math.floor(room / ROW_HEIGHT)))
+	-- (at the farthest, the last line stands at the foot: counted from the end, by the lines' own heights)
+	local most, left = #entries, room
+	while most > 0 and left >= LineHeight(entries[most]) do
+		left = left - LineHeight(entries[most])
+		most = most - 1
+	end
+	offset = math.max(0, math.min(offset, most))
 	local profession = ns.Profession(current, true)
 	local rank = profession and profession.rank
 	local chosen = recipe and recipe.id
@@ -336,7 +332,7 @@ local function DrawList(recipe)
 	local used, plain = 0, 0
 	for index = offset + 1, #entries do
 		local entry = entries[index]
-		local height = entry.header and HEADER_HEIGHT or entry.cells and CELL or ROW_HEIGHT
+		local height = LineHeight(entry)
 		if used + height > room then break end
 		used = used + height
 		if not (entry.header or entry.cells) then plain = plain + 1 end
@@ -349,7 +345,7 @@ local function DrawList(recipe)
 	end
 	for index = offset + 1, #entries do
 		local entry = entries[index]
-		local height = entry.header and HEADER_HEIGHT or entry.cells and CELL or ROW_HEIGHT + extra
+		local height = LineHeight(entry) + (entry.recipe and extra or 0)
 		if y + height > room then break end
 		shown = shown + 1
 		if entry.header then
@@ -361,7 +357,7 @@ local function DrawList(recipe)
 			frame.fold, frame.closed = entry.fold, entry.closed
 			frame.chevron:SetShown(entry.fold or false)
 			-- (the game look: the game's own plus and minus; else Wanderer's chevron)
-			if not (frame.game and Skin.FoldSign and Skin.FoldSign(frame.chevron, entry.closed)) then
+			if not (frame.game and Skin.FoldSign(frame.chevron, entry.closed)) then
 				Skin.SetGlyph(frame.chevron, entry.closed and "chevron" or "down")
 			end
 			frame.text:SetPoint("LEFT", entry.fold and 16 or 4, -1)
@@ -387,7 +383,8 @@ end
 
 -- The rail -----------------------------------------------------------------------------------------------------
 
-local function PickProfession(line)
+-- asked: its button was pressed to open it in the game (what the game refuses in a fight is said then).
+local function PickProfession(line, asked)
 	ns.SetPage(nil)
 	if line ~= current then
 		current, offset, amount = line, 0, 1
@@ -395,9 +392,17 @@ local function PickProfession(line)
 		ns.DB().last = line
 		Skin.Play("click")
 	end
-	if line ~= ns.LiveLine() and ns.OpenProfession(line) then
-		pending = line
-		C_Timer.After(1, function() if pending == line then pending = nil end end)
+	if line ~= ns.LiveLine() then
+		if ns.OpenProfession(line) then
+			pending = line
+			C_Timer.After(1, function()
+				if pending ~= line then return end
+				pending = nil
+				ns.Draw()
+			end)
+		elseif asked and InCombatLockdown() then
+			W.Print(L.IN_FIGHT)
+		end
 	end
 	ns.Draw()
 end
@@ -413,7 +418,7 @@ local function AskForget(known)
 end
 
 local function ProfessionCard(owner, known, atCursor)
-	if not (Skin.ActionCard and Skin.Ask and ns.CanForget(known)) then return end
+	if not ns.CanForget(known) then return end
 	Skin.ActionCard(owner, { title = known.name, atCursor = atCursor, rows = {
 		{ text = L.FORGET, glyph = "close", role = "bad", onClick = function() AskForget(known) end } } })
 end
@@ -432,7 +437,6 @@ local function RailButton(index)
 	button.rank:SetPoint("TOP", button.icon, "BOTTOM", 0, -2)
 	button.mark = Skin.Rule(button, true, 1)
 	button.mark:SetPoint("TOPLEFT", -4, -4)
-	button.mark:SetPoint("BOTTOMLEFT", -4, 16)
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button:SetScript("OnClick", function(self, mouse)
 		if mouse == "RightButton" then return ProfessionCard(self, self.profession, true) end
@@ -493,8 +497,10 @@ local function DrawRail(list)
 	local pages = #ns.PagesFor(current)
 	local height = U.Clean(U.Safe(window.GetHeight, window)) or Height()
 	local room = height - Top() - ui.margin - pages * PAGE_BUTTON - 8
-	local row = math.max(36, math.min(RAIL_ROW, math.floor(room / math.max(1, math.min(#list, MAX_PROFESSIONS)))))
-	local icon = math.max(22, math.min(40, row - 22))
+	-- (closer still: the ranks go, their tooltips keep them)
+	local row = math.max(26, math.min(RAIL_ROW, math.floor(room / math.max(1, math.min(#list, MAX_PROFESSIONS)))))
+	local ranks = row >= 36
+	local icon = ranks and math.max(22, math.min(40, row - 22)) or row - 6
 	for index = 1, MAX_PROFESSIONS do
 		local known = list[index]
 		if known or ui.rail[index] then
@@ -514,6 +520,8 @@ local function DrawRail(list)
 				local onBench = here and not ns.CurrentPage()
 				button:SetAlpha(onBench and 1 or 0.7)
 				button.rank:SetText(known.rank)
+				button.rank:SetShown(ranks)
+				button.mark:SetPoint("BOTTOMLEFT", -4, ranks and 16 or 4)
 				button.mark:SetShown(onBench)
 			end
 		end
@@ -575,7 +583,7 @@ end
 
 local function SpecNeeded(recipe)
 	if not recipe.spec or U.Clean(U.Safe(IsPlayerSpell, recipe.spec)) then return nil end
-	return C_Spell and C_Spell.GetSpellName and U.Clean(U.Safe(C_Spell.GetSpellName, recipe.spec)) or nil
+	return U.SpellName(recipe.spec)
 end
 
 local function DrawChips(recipe, color)
@@ -585,11 +593,22 @@ local function DrawChips(recipe, color)
 	else
 		ui.chipColor:Set(nil)
 	end
-	local spec = SpecNeeded(recipe)
-	ui.chipSpec:Set(spec and L.CHIP_NEEDS_SPEC:format(spec) or nil, "red")
-	-- (an anvil, a forge, a fire, a hammer... the game asks and you lack now, in red)
-	local unmet = recipe.learned and ns.Unmet(recipe)
-	ui.chipTools:Set(unmet and L.CHIP_NEEDS_SPEC:format(unmet) or nil, "red")
+	-- (what you lack to make it, in red and first on the line: an anvil, a forge, a hammer... the game asks, a
+	-- specialization; what the line cannot hold is counted, whole under the mouse)
+	local needs = recipe.learned and select(2, ns.Unmet(recipe)) or {}
+	needs[#needs + 1] = SpecNeeded(recipe)
+	local whole = needs[1] and L.CHIP_NEEDS_SPEC:format(table.concat(needs, ", ")) or nil
+	ui.chipTools.text:SetWidth(0)
+	ui.chipTools:Set(whole, "red")
+	ui.chipTools.full = nil
+	if whole and ui.chipTools:GetWidth() > ui.heroRight then
+		ns.FitNames(ui.chipTools.text, needs, ui.heroRight - 14, function(names) return L.CHIP_NEEDS_SPEC:format(names) end)
+		local width = math.min(ui.heroRight, U.Measure(ui.chipTools.text, "GetStringWidth", 40) + 14)
+		ui.chipTools.text:SetWidth(width - 14)
+		ui.chipTools:SetWidth(width)
+		ui.chipTools.full = whole
+	end
+	ui.chipTools.padTip = whole and ui.chipTools.full ~= nil or nil
 	local left = recipe.learned and ns.CooldownLeft(recipe)
 	ui.chipWait:Set(left and L.CHIP_COOLDOWN:format(ns.WaitWords(left)) or nil, "blue")
 	local favor = not recipe.learned and ns.FavorOf(recipe.id)
@@ -602,11 +621,12 @@ local function DrawChips(recipe, color)
 	local trust = CONFIDENCE[recipe.confidence]
 	ui.chipTrust:Set(L[trust[1]], trust[3])
 	ui.chipTrust.tip = L[trust[2]]
-	PlaceChips({ ui.chipColor, ui.chipTools, ui.chipSpec, ui.chipWait, ui.chipFavor, ui.chipBind, ui.chipMade, ui.chipTrust })
+	PlaceChips({ ui.chipTools, ui.chipColor, ui.chipWait, ui.chipFavor, ui.chipBind, ui.chipMade, ui.chipTrust })
 end
 
--- Who else can make it: your other characters, and the guild when asked.
-local function PeopleWords(recipe)
+-- Who else can make it: the guild when asked (its answer first), and your other characters; as many names as the line
+-- holds, all of them in its tooltip.
+local function DrawPeople(recipe)
 	local names = {}
 	for _, who in ipairs(ns.KnownBy(recipe.line, recipe.id)) do names[#names + 1] = who.name end
 	local guild = {}
@@ -619,8 +639,29 @@ local function PeopleWords(recipe)
 	end
 	for name in pairs(seen) do guild[#guild + 1] = name end
 	table.sort(guild)
-	return ns.Joined(names[1] and (recipe.learned and L.ALSO_KNOWN or L.KNOWN_BY):format(table.concat(names, ", ")),
-		guild[1] and L.GUILD_KNOWN:format(table.concat(guild, ", ")))
+	local state = ns.GuildState(recipe.id)
+	local mine = recipe.learned and L.ALSO_KNOWN or L.KNOWN_BY
+	local lines = {}
+	if guild[1] then lines[1] = L.GUILD_KNOWN:format(table.concat(guild, ", "))
+	elseif state then lines[1] = state == "asking" and L.GUILD_ASKING or L.GUILD_NOBODY end
+	local first = lines[1]
+	if names[1] then lines[#lines + 1] = mine:format(table.concat(names, ", ")) end
+	ui.peopleTip.words = lines[1] and { recipe.name, lines[1], lines[2] } or nil
+	ui.peopleTip:SetShown(lines[1] ~= nil)
+	local text, room = ui.people, ui.peopleRoom
+	if guild[1] then
+		for index, name in ipairs(guild) do guild[index] = name:match("^([^%-]+)") or name end -- (the realms in the tooltip)
+		-- (your characters after it when the line holds them too, the first named)
+		local others = names[1] and U.SEPARATOR .. mine:format(names[1] .. (names[2] and " + " .. #names - 1 or "")) or ""
+		ns.FitNames(text, guild, room, function(list) return L.GUILD_KNOWN:format(list) .. others end)
+		if others ~= "" and U.Measure(text, "GetStringWidth", 0) > room then
+			ns.FitNames(text, guild, room, function(list) return L.GUILD_KNOWN:format(list) end)
+		end
+	elseif names[1] then
+		ns.FitNames(text, names, room, function(list) return ns.Joined(first, mine:format(list)) end)
+	else
+		text:SetText(first or "")
+	end
 end
 
 -- Orange, yellow, green, grey on one bar, your skill marked on it.
@@ -713,8 +754,9 @@ local function NewCard(index)
 	return card
 end
 
--- Where the rest is, when the bags do not hold enough.
-local function WhereWords(id, missing, bank, maker)
+-- Where the rest is, when the bags do not hold enough: as many of these words as the card holds. What is missing goes
+-- first (its count is in red beside the name), then the last ones.
+local function FillWhere(card, id, missing, bank, maker)
 	local parts = {}
 	if missing > 0 then parts[1] = Skin.Colorize(L.MISSING:format(missing), "bad") end
 	if maker then parts[#parts + 1] = Skin.Colorize(L.MAKES_ITSELF, "gold") end
@@ -723,7 +765,13 @@ local function WhereWords(id, missing, bank, maker)
 		parts[#parts + 1] = who.name .. " " .. (who.bags + who.bank)
 		if #parts >= 3 then break end
 	end
-	return table.concat(parts, "  ·  ")
+	local room = ui.m.cardW - 3 - 34 - 8 - 6
+	card.where:SetText(table.concat(parts, U.SEPARATOR))
+	while #parts > 1 and U.Measure(card.where, "GetStringWidth", 0) > room do
+		table.remove(parts, missing > 0 and 1 or #parts)
+		missing = 0
+		card.where:SetText(table.concat(parts, U.SEPARATOR))
+	end
 end
 
 -- How many crafts the cards count: those left of the run under way, else those asked.
@@ -754,7 +802,7 @@ local function DrawCards(recipe)
 				card.icon.texture:SetDesaturated(missing > 0)
 				card.name:SetText(name or "")
 				card.have:SetText(Skin.Colorize(bags .. " / " .. need, missing > 0 and "bad" or "good"))
-				card.where:SetText(WhereWords(reagent.id, missing, bank, maker))
+				FillWhere(card, reagent.id, missing, bank, maker)
 			end
 		end
 	end
@@ -770,6 +818,7 @@ local function TreeRow(index)
 	row:SetPoint("TOPLEFT", ui.stage, "TOPLEFT", 0, -ui.m.cardsTop - (index - 1) * TREE_ROW)
 	row:SetPoint("TOPRIGHT", ui.stage, "TOPRIGHT", 0, -ui.m.cardsTop - (index - 1) * TREE_ROW)
 	row.icon = Skin.Icon(row, 18)
+	row.icon:SetPoint("LEFT", 0, 0)
 	row.have = Skin.Text(row, "GameTooltipTextSmall", "text")
 	row.have:SetPoint("RIGHT", -4, 0)
 	-- (the name takes what the count leaves: the tree follows the stage's width)
@@ -822,7 +871,11 @@ function DrawTree(recipe)
 				row:SetPoint("TOPLEFT", ui.stage, "TOPLEFT", 0, top)
 				row:SetPoint("TOPRIGHT", ui.stage, "TOPRIGHT", 0, top)
 				row.item, row.maker = nil, nil
+				-- (its words under the names of the first level: the place of an icon that is not there)
 				row.icon:Hide()
+				row.icon:SetSize(math.min(18, step - 3), math.min(18, step - 3))
+				row.icon:ClearAllPoints()
+				row.icon:SetPoint("LEFT", 0, 0)
 				row.name:SetText(Skin.Colorize(left > 0 and "+" .. left or "<", "muted"))
 				row.have:SetText("")
 			elseif data then
@@ -852,7 +905,7 @@ local function DrawRun(run)
 	ui.runBand:SetShown(run ~= nil)
 	if not run then return end
 	ui.runIcon:Set(run.icon)
-	ui.runText:SetText(L.RUN_PROGRESS:format(run.name, run.done, run.total))
+	ui.runText:SetText(run.name)
 	ui.runStop:SetShown(ns.CanStopRun() and run.total > 1 and run.done + 1 < run.total)
 end
 
@@ -861,7 +914,7 @@ local function DrawActions(recipe, can)
 	DrawRun(run)
 	local isKnown, isLive = recipe.learned and not run, recipe.line == ns.LiveLine()
 	for _, widget in ipairs({ ui.minus, ui.amount, ui.plus, ui.maximum, ui.addQueue, ui.create }) do widget:SetShown(isKnown) end
-	ui.actionNote:SetShown(not recipe.learned)
+	ui.actionNote:SetShown(not recipe.learned and not run)
 	ui.create.why = nil
 	-- (an enchant, its profession open: the item to receive it in place of the amount and the queue)
 	local enchant = isKnown and isLive and ns.IsEnchant(recipe)
@@ -886,7 +939,7 @@ local function DrawActions(recipe, can)
 		local count = math.max(math.min(amount, can), 1)
 		ui.create:SetLabel(count > 1 and L.CREATE_MANY:format(count) or L.CREATE)
 		-- (a tool or a place missing: the game would refuse, so the button says why instead)
-		local unmet = ns.Unmet(recipe)
+		local unmet, needs = ns.Unmet(recipe)
 		-- (an enchant: the item it goes on chosen first, still there)
 		local missing = false
 		if enchant then
@@ -899,7 +952,8 @@ local function DrawActions(recipe, can)
 			missing = not location
 		end
 		ui.create:SetEnabled(can > 0 and not ns.CooldownLeft(recipe) and not unmet and not missing)
-		ui.create.why = (unmet and L.CHIP_NEEDS_SPEC:format(unmet)) or (missing and L.ENCHANT_TARGET_FIRST) or nil
+		needs[#needs + 1] = SpecNeeded(recipe)
+		ui.create.why = (needs[1] and L.CHIP_NEEDS_SPEC:format(table.concat(needs, ", "))) or (missing and L.ENCHANT_TARGET_FIRST) or nil
 	else
 		ui.create:SetLabel(L.OPEN_PROFESSION)
 		ui.create:SetEnabled(true)
@@ -913,17 +967,8 @@ local function DrawSuggestions(recipe)
 	local canPlan = trade ~= nil and trade.rank < trade.most
 	ui.progressTitle:SetShown(list[1] ~= nil or canPlan)
 	ui.plan:SetShown(canPlan)
-	-- (as many lines of them as there are, up to what the height holds: the queue under them follows)
-	local lines = math.max(1, math.min(ui.m.sugMax, math.ceil(#list / ui.m.sugCols)))
-	if lines ~= (ui.sugLines or 1) then
-		ui.sugLines = lines
-		ui.sized = true
-		window.Adapt()
-		ui.sized = nil
-	end
 	for index, card in ipairs(ui.suggestions) do
-		-- (as many as the stage's lines and columns hold)
-		local found = index <= ui.m.sugCount and list[index] or nil
+		local found = list[index]
 		card:SetShown(found ~= nil)
 		if found then
 			card.recipe = found.recipe
@@ -934,15 +979,10 @@ local function DrawSuggestions(recipe)
 			local cost = found.cost < math.huge and U.Coins(found.cost)
 			local state = found.can > 0 and L.PROGRESS_CAN:format(found.can) or L.PROGRESS_SHORT
 			-- (the cost after the state only where the card is wide enough for both)
-			card.note:SetText(cost and state .. "  ·  " .. cost or state)
+			card.note:SetText(cost and state .. U.SEPARATOR .. cost or state)
 			if cost and U.Measure(card.note, "GetStringWidth", 100) > card:GetWidth() - 34 - 4 - 7 - 4 then card.note:SetText(state) end
 			local isShown = found.recipe.id == (recipe and recipe.id)
-			-- (the game look: the one shown on the game's chosen picture)
-			if isShown and GameLook() then
-				Skin.ChosenTint(card.ground)
-			else
-				card.ground:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], isShown and CHOSEN or 0.03)
-			end
+			if isShown then Skin.ChosenTint(card.ground) else card.ground:SetColorTexture(Skin.RGB("gold", 0.03)) end
 		end
 	end
 end
@@ -975,6 +1015,15 @@ local function DrawQueue()
 	ui.queueMissing:SetText(L.QUEUE_MISSING:format(missing))
 end
 
+-- The words on where it comes from and who knows it: up to the "go there" button when it is shown.
+local function FitWords()
+	local room = ui.heroRight - (ui.go:IsShown() and (ui.go:GetWidth() or 60) + 16 or 0)
+	ui.source:SetWidth(room)
+	ui.people:SetWidth(room)
+	-- (two lines: less what a name carried to the second one leaves of the first)
+	ui.peopleRoom = ui.m.two and room * 2 - 60 or room
+end
+
 local function DrawHero(recipe, rank)
 	local color = ns.Color(recipe, rank)
 	local quality = Quality(recipe.item)
@@ -989,9 +1038,22 @@ local function DrawHero(recipe, rank)
 	DrawChips(recipe, color)
 	DrawTimeline(recipe, rank)
 	ui.source:SetText(SourceWords(recipe))
-	ui.people:SetText(PeopleWords(recipe))
 	ui.go:SetShown(not recipe.learned and HasPlace(recipe) ~= nil)
+	FitWords()
+	DrawPeople(recipe)
 	DrawModel(recipe)
+end
+
+-- The heading as wide as its words, up to the buttons on its right; the count of recipes stays out when it has no room.
+local function FitHeading()
+	local left = GameLook() and ui.margin or ui.margin + RAIL + 10 + ui.m.listW + STAGE_GAP
+	local room = (window:GetWidth() or 0) - left - HeadButtons() - (ui.gameButton:GetWidth() or 0) - 12 - 26
+	local words = U.Measure(ui.headName, "GetStringWidth", 80) + 10 + U.Measure(ui.headSkill, "GetStringWidth", 50)
+		+ 12 + U.Measure(ui.headKnown, "GetStringWidth", 130)
+	local width = math.max(140, math.min(math.max(300, math.ceil(words)), room))
+	ui.heading:SetWidth(width)
+	ui.headBar:SetWidth(width)
+	ui.headKnown:SetShown(words <= width)
 end
 
 local function DrawHeading(profession)
@@ -1015,13 +1077,26 @@ local function DrawHeading(profession)
 	end
 	ui.art:SetTexture(profession.icon)
 	ui.gameButton:SetShown(atBench)
-	if ui.more then
-		ui.more:ClearAllPoints()
-		if atBench then ui.more:SetPoint("RIGHT", ui.gameButton, "LEFT", -6, 0)
-		else ui.more:SetPoint("TOPRIGHT", window, "TOPRIGHT", -HEAD_BUTTONS, ButtonTop()) end
-		ui.more.known = profession
-		ui.more:SetShown(ns.CanForget(profession) and ns.CurrentPage() ~= "book")
-	end
+	ui.more:ClearAllPoints()
+	if atBench then ui.more:SetPoint("RIGHT", ui.gameButton, "LEFT", -6, 0)
+	else ui.more:SetPoint("TOPRIGHT", window, "TOPRIGHT", -HeadButtons(), ButtonTop()) end
+	ui.more.known = profession
+	ui.more:SetShown(ns.CanForget(profession) and ns.CurrentPage() ~= "book")
+	FitHeading()
+end
+
+-- Nothing to show yet: said once, with the way out; or its recipes on their way, the profession being opened.
+local function DrawPrompt(profession)
+	local gather = profession and profession.gather
+	local reading = profession ~= nil and not gather and ns.Recipes(current) == nil and (pending == current
+		or (atBench and current == ns.LiveLine() and GetTime() - (openedAt or 0) < READ_MOST))
+	ui.promptTitle:SetText(profession and ((gather or reading) and profession.name or L.NOT_READ_TITLE) or L.NONE_TITLE)
+	ui.promptText:SetText(profession and (gather and L.GATHER_TEXT:format(profession.rank or 0, profession.most or 0)
+		or L.NOT_READ_TEXT) or L.NONE_TEXT)
+	ui.promptText:SetShown(not reading)
+	-- (a gathering profession has no window to open: its book is in the heading)
+	ui.promptButton:SetShown(profession ~= nil and not gather and not reading)
+	if reading then ui.reading:Start(L.READING_RECIPES) else ui.reading:Stop() end
 end
 
 -- All of it, from what is known now.
@@ -1034,12 +1109,13 @@ function ns.Draw(sized)
 	if not ns.Profession(current, true) then
 		current = ns.Profession(ns.DB().last, true) and ns.DB().last or (professions[1] and professions[1].line)
 	end
+	ns.PlanFollow()
 	DrawRail(professions)
 	local profession = ns.Profession(current, true)
 	local seen = ns.PreviewRank()
 	ui.whatIf:SetText(seen and Skin.Colorize(L.WHAT_IF:format(seen), "gold") or L.WHAT_IF_OFF)
 	ui.whatIfReset:SetShown(seen ~= nil and not ns.CurrentPage())
-	if profession then ui.slider:SetValue(seen or profession.rank) end
+	if profession then ui.slider:Set(seen or profession.rank) end
 	DrawHeading(profession)
 	ns.DrawPage(window, ui.margin + RAIL + 10, Top(), ui.margin, ui.margin)
 	if ns.CurrentPage() then
@@ -1054,17 +1130,10 @@ function ns.Draw(sized)
 	if picker and picker:IsShown() and not (recipe and recipe.id == picker.recipe) then picker:Hide() end
 	for _, part in ipairs(ui.listParts) do part:SetShown(read and true or false) end
 	DrawList(recipe)
-	-- Nothing to show yet: said once, with the way out.
 	ui.prompt:SetShown(not recipe)
 	ui.stage:SetShown(recipe ~= nil)
-	if not recipe then
-		ui.promptTitle:SetText(profession and (profession.gather and profession.name or L.NOT_READ_TITLE) or L.NONE_TITLE)
-		ui.promptText:SetText(profession and (profession.gather and L.GATHER_TEXT:format(profession.rank or 0, profession.most or 0)
-			or L.NOT_READ_TEXT) or L.NONE_TEXT)
-		-- (a gathering profession has no window to open: its book is in the heading)
-		ui.promptButton:SetShown(profession ~= nil and not profession.gather)
-		return
-	end
+	if not recipe then return DrawPrompt(profession) end
+	ui.reading:Stop()
 	ns.ReadSource(recipe)
 	if ns.lastRun then
 		-- (finished: back to one; interrupted: what remains, one click from going on)
@@ -1087,7 +1156,7 @@ function ns.Draw(sized)
 end
 
 function ns.CurrentLine() return current end
-function ns.Window() return window end -- (the plan's sheet stands beside it)
+function ns.Window() return window end -- (the plan's sheet stands beside it; tests)
 
 -- From a page, a card or the tree: to a recipe on the bench.
 function ns.GoToRecipe(line, id)
@@ -1100,7 +1169,7 @@ end
 
 local function Start(recipe, count)
 	if recipe.line ~= ns.LiveLine() then
-		PickProfession(recipe.line)
+		PickProfession(recipe.line, true)
 		return
 	end
 	local ok, why = ns.Craft(recipe, count, targets[recipe.id])
@@ -1156,43 +1225,13 @@ local function BuildList()
 	whatIf:SetJustifyH("LEFT")
 	whatIf:SetText(L.WHAT_IF_OFF)
 	ui.whatIf = whatIf
-	local slider = CreateFrame("Slider", nil, window)
-	slider:SetOrientation("HORIZONTAL")
-	slider:EnableMouse(true)
-	slider:SetSize(128, 14)
-	slider:SetPoint("LEFT", whatIf, "RIGHT", 4, 0)
-	slider:SetMinMaxValues(1, HIGHEST_SKILL)
-	slider:SetValueStep(5)
-	slider:SetObeyStepOnDrag(true)
-	local track = slider:CreateTexture(nil, "BACKGROUND")
-	track:SetHeight(2)
-	track:SetPoint("LEFT")
-	track:SetPoint("RIGHT")
-	track:SetColorTexture(Skin.COLORS.kicker[1], Skin.COLORS.kicker[2], Skin.COLORS.kicker[3], 0.35)
-	local thumb = slider:CreateTexture(nil, "ARTWORK")
-	thumb:SetSize(8, 14)
-	thumb:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.9)
-	-- (the game look: the game's own slider, its bar and its knob, as in its settings)
-	if GameLook() then
-		Skin.GameAtlas(track, "_Minimal_SliderBar_Middle", true)
-		Skin.GameAtlas(thumb, "Minimal_SliderBar_Button", true)
-	end
-	slider:SetThumbTexture(thumb)
-	local function Preview(value)
-		ns.SetPreviewRank(math.floor(value + 0.5))
+	-- (its steps are counted from its least: from 0, so that the ceilings, 150, 225, are on them)
+	local slider = Skin.Slider(window, { min = 0, max = HIGHEST_SKILL, step = 5, get = ns.PreviewRank }, function(value)
+		ns.SetPreviewRank(math.max(1, value))
 		ns.Changed()
-	end
-	slider:SetScript("OnValueChanged", function(_, value, byUser)
-		if not byUser then return end
-		Preview(value)
 	end)
-	-- (a controller: the cross's left and right set the value by code, which the handler above rightly ignores)
-	slider.padAdjust = function(self, delta)
-		local value = math.max(1, math.min(HIGHEST_SKILL, self:GetValue() + delta * 5))
-		self:SetValue(value)
-		Preview(self:GetValue())
-	end
-	Skin.Tooltip(slider, L.WHAT_IF_DESC)
+	slider.slider:SetPoint("LEFT", slider, "LEFT", 0, 0) -- (as wide as its holder, which follows the list)
+	Skin.Tooltip(slider.slider, L.WHAT_IF_DESC)
 	ui.slider = slider
 	local reset = Skin.GlyphButton(window, "undo", 12, L.WHAT_IF_RESET, function()
 		ns.SetPreviewRank(nil)
@@ -1207,7 +1246,7 @@ local function BuildList()
 	rows:SetScript("OnMouseWheel", function(_, delta)
 		offset = offset - delta * 2
 		ns.Draw()
-		if Skin.RefreshHover then Skin.RefreshHover(rows) end
+		Skin.RefreshHover(rows)
 	end)
 	ui.rows = rows
 	ui.scroll = Skin.ScrollBar(window, function(value)
@@ -1219,6 +1258,7 @@ local function BuildList()
 	ui.nothing = Skin.Text(rows, "GameTooltipText", "muted")
 	ui.nothing:SetPoint("TOP", 0, -30)
 	ui.nothing:SetWidth(LIST_WIDTH - 40)
+	ui.nothing:SetJustifyH("CENTER")
 	ui.nothing:SetText(L.NOTHING_FOUND)
 	ui.listParts = { search, can, grid, rows, ui.scroll, whatIf, slider }
 end
@@ -1256,11 +1296,7 @@ local function BuildHero(stage)
 	plate:EnableMouse(true)
 	plate.padTip = true -- (a controller stops on it for its tooltip)
 	-- (what it makes under the mouse, else the recipe itself)
-	Skin.ItemTooltip(plate, function()
-		local recipe = Selected()
-		if not recipe then return nil end
-		return recipe.item or (recipe.id and "spell:" .. recipe.id) or nil
-	end, "ANCHOR_RIGHT")
+	Skin.ItemTooltip(plate, function() return RecipeThing(Selected()) end, "ANCHOR_RIGHT")
 	-- (Shift: what it makes linked in the chat, as on the game's profession window; Ctrl: tried on)
 	plate:SetScript("OnMouseUp", function(_, button)
 		local recipe = Selected()
@@ -1280,8 +1316,9 @@ local function BuildHero(stage)
 	ui.title:SetWordWrap(false)
 	ui.heroRight = right
 	ui.chipTrust, ui.chipColor, ui.chipMade = Skin.Chip(hero), Skin.Chip(hero), Skin.Chip(hero)
-	ui.chipSpec, ui.chipWait, ui.chipFavor, ui.chipBind = Skin.Chip(hero), Skin.Chip(hero), Skin.Chip(hero), Skin.Chip(hero)
-	ui.chipTools = Skin.Chip(hero)
+	ui.chipWait, ui.chipFavor, ui.chipBind = Skin.Chip(hero), Skin.Chip(hero), Skin.Chip(hero)
+	ui.chipTools = Skin.Chip(hero, function(chip) return chip.full end)
+	ui.chipTools.text:SetWordWrap(false)
 	ui.chipTrust:EnableMouse(true)
 	ui.chipTrust.padTip = true
 	Skin.Tooltip(ui.chipTrust, function() return ui.chipTrust.tip or "" end)
@@ -1302,19 +1339,22 @@ local function BuildHero(stage)
 	ui.timeline = timeline
 	ui.source = Skin.Text(hero, "GameTooltipTextSmall", "soft")
 	ui.source:SetPoint("BOTTOMLEFT", hero, "BOTTOMLEFT", 16 + PLATE + 14, 26)
-	ui.source:SetWidth(right - 70)
 	ui.source:SetJustifyH("LEFT")
 	ui.source:SetWordWrap(false)
 	ui.people = Skin.Text(hero, "GameTooltipTextSmall", "muted")
 	ui.people:SetPoint("TOPLEFT", ui.source, "BOTTOMLEFT", 0, -2)
-	ui.people:SetWidth(right)
 	ui.people:SetJustifyH("LEFT")
 	ui.people:SetWordWrap(false)
+	ui.peopleTip = CreateFrame("Frame", nil, hero)
+	ui.peopleTip:SetAllPoints(ui.people)
+	ui.peopleTip:EnableMouse(true)
+	ui.peopleTip.padTip = true
+	Skin.Tooltip(ui.peopleTip, function(self) return self.words end)
 	ui.go = Skin.SmallButton(hero, L.GO, function()
 		local recipe = Selected()
 		if not (recipe and HasPlace(recipe)) then return end
 		local place = BestPlace(recipe)
-		U.Go(place[1], place[2], place[3], recipe.name, SourceWords(recipe))
+		ns.GoThere(place[1], place[2], place[3], recipe.name, SourceWords(recipe))
 	end, L.GO_DESC, 20)
 	ui.go:SetPoint("BOTTOMRIGHT", hero, "BOTTOMRIGHT", -136, 14)
 	-- (a piece that is worn: on you, beside its icon)
@@ -1339,7 +1379,7 @@ local function PickerSquare(self, index)
 	square.glow = square:CreateTexture(nil, "OVERLAY")
 	square.glow:SetPoint("TOPLEFT", -2, 2)
 	square.glow:SetPoint("BOTTOMRIGHT", 2, -2)
-	square.glow:SetColorTexture(1, 0.82, 0, 0.35)
+	square.glow:SetColorTexture(Skin.RGB("gold", 0.35))
 	square.glow:SetBlendMode("ADD")
 	square.glow:Hide()
 	local light = square:CreateTexture(nil, "HIGHLIGHT")
@@ -1347,12 +1387,10 @@ local function PickerSquare(self, index)
 	light:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
 	light:SetBlendMode("ADD")
 	square:SetScript("OnEnter", function(this)
-		if Skin.ShowGameTip then
-			Skin.ShowGameTip(this, function(tip)
-				if not tip.SetItemByGUID then return false end
-				tip:SetItemByGUID(this.guid)
-			end, "ANCHOR_RIGHT")
-		end
+		Skin.ShowGameTip(this, function(tip)
+			if not tip.SetItemByGUID then return false end
+			tip:SetItemByGUID(this.guid)
+		end, "ANCHOR_RIGHT")
 	end)
 	square:SetScript("OnLeave", function(this) Skin.HideTip(this) end)
 	square:SetScript("OnClick", function(this)
@@ -1367,7 +1405,7 @@ end
 
 local OpenPicker
 local function BuildPicker(self)
-	Skin.Closable(self, "WandererProfessionsTargets")
+	Skin.Closable(self)
 	self.squares = {}
 	self.worn = Skin.Caps(self, L.ENCHANT_WORN, "label")
 	self.bags = Skin.Caps(self, L.ENCHANT_BAGS, "label")
@@ -1424,7 +1462,7 @@ local function LayoutPicker(self)
 			square.icon:Set(entry.icon, entry.quality)
 			-- (worn: a gold frame and a light, picked out at a glance)
 			square.glow:SetShown(caption == self.worn)
-			if caption == self.worn then square.icon.edges.Color(1, 0.82, 0, 1) end
+			if caption == self.worn then square.icon.edges.Color(Skin.RGB("gold", 1)) end
 			square:Show()
 		end
 		y = y + math.ceil(#found / columns) * (PICK_SIZE + PICK_GAP) + 6
@@ -1493,10 +1531,13 @@ local function BuildActions(stage)
 		if recipe then Start(recipe, math.max(math.min(amount, ns.CanMake(recipe)), 1)) end
 	end, "main")
 	ui.create:SetPoint("TOPRIGHT", stage, "TOPRIGHT", 0, y)
+	-- (greyed, it still says why: under the mouse, and chosen by a controller)
+	ui.create:SetMotionScriptsWhileDisabled(true)
+	ui.create.padTip = true
 	Skin.Tooltip(ui.create, function(self) return self.why end)
 	function ui.create:SetLabel(text)
 		self:SetText(text)
-		if self.Fit then self:Fit() end
+		self:Fit()
 	end
 	-- An enchant's item: its square and name, a click lists the items it may be laid on (bags and what you wear).
 	ui.target = CreateFrame("Button", nil, stage)
@@ -1510,23 +1551,23 @@ local function BuildActions(stage)
 	ui.target.icon = Skin.Icon(ui.target, 26)
 	ui.target.icon:SetPoint("LEFT", ui.target, "LEFT", 2, 0)
 	ui.target.label = Skin.Text(ui.target, "GameTooltipTextSmall", "muted")
-	ui.target.label:SetPoint("TOPLEFT", ui.target.icon, "TOPRIGHT", 8, 0)
+	ui.target.label:SetPoint("TOPLEFT", ui.target, "TOPLEFT", 36, -1)
 	ui.target.label:SetText(L.ENCHANT_TARGET)
 	ui.target.name = Skin.Text(ui.target, "GameTooltipText", "text")
-	ui.target.name:SetPoint("BOTTOMLEFT", ui.target.icon, "BOTTOMRIGHT", 8, 0)
+	ui.target.name:SetPoint("BOTTOMLEFT", ui.target, "BOTTOMLEFT", 36, 1)
 	ui.target.name:SetPoint("RIGHT", ui.target, "RIGHT", -4, 0)
 	ui.target.name:SetJustifyH("LEFT")
-	if ui.target.name.SetWordWrap then ui.target.name:SetWordWrap(false) end
+	ui.target.name:SetWordWrap(false)
 	ui.target:SetScript("OnEnter", function(self)
 		self.hover:Show()
 		local recipe = Selected()
 		local guid = recipe and targets[recipe.id]
-		local shown = guid and ns.TargetInfo(guid) and Skin.ShowGameTip and Skin.ShowGameTip(self, function(tip)
+		local shown = guid and ns.TargetInfo(guid) and Skin.ShowGameTip(self, function(tip)
 			if not tip.SetItemByGUID then return false end
 			tip:SetItemByGUID(guid)
 		end, "ANCHOR_TOP")
 		if not shown then
-			Skin.ShowTip(self, { { L.ENCHANT_TARGET, 1, 0.82, 0 }, { L.ENCHANT_TARGET_DESC, 1, 1, 1 } }, "ANCHOR_TOP")
+			Skin.ShowTip(self, { L.ENCHANT_TARGET, L.ENCHANT_TARGET_DESC }, "ANCHOR_TOP")
 		end
 	end)
 	ui.target:SetScript("OnLeave", function(self)
@@ -1552,27 +1593,33 @@ local function BuildActions(stage)
 	band:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, y)
 	band:SetSize(ui.stageWidth, 36)
 	band:Hide()
+	band:EnableMouse(true)
+	band.padTip = true
+	Skin.Tooltip(band, function()
+		local run = ns.Run()
+		return run and L.RUN_PROGRESS:format(run.name, run.done, run.total) or nil
+	end)
 	ui.runIcon = Skin.Icon(band, 30)
 	ui.runIcon:SetPoint("LEFT", 0, 0)
+	-- (the count and the time first, whole; the name takes what they leave)
+	ui.runLeft = Skin.Text(band, "GameTooltipTextSmall", "muted")
 	ui.runText = Skin.Text(band, "GameTooltipText", "text")
 	ui.runText:SetPoint("TOPLEFT", ui.runIcon, "TOPRIGHT", 10, -1)
-	ui.runText:SetWidth(ui.stageWidth - 200)
+	ui.runText:SetPoint("TOPRIGHT", ui.runLeft, "TOPLEFT", -10, 2)
 	ui.runText:SetJustifyH("LEFT")
 	ui.runText:SetWordWrap(false)
-	ui.runLeft = Skin.Text(band, "GameTooltipTextSmall", "muted")
-	ui.runLeft:SetPoint("TOPRIGHT", band, "TOPRIGHT", -90, -3)
 	ui.runBar = Skin.ProgressLine(band, 6)
 	ui.runBar:SetPoint("BOTTOMLEFT", ui.runIcon, "BOTTOMRIGHT", 10, 2)
-	ui.runBar:SetWidth(ui.stageWidth - 130)
 	ui.runStop = Skin.SmallButton(band, L.RUN_STOP, function() ns.StopRun() end, L.RUN_STOP_DESC)
 	ui.runStop:SetPoint("RIGHT", 0, 0)
-	local shownLeft = false -- (the seconds left written again only when they change, not every frame)
+	local shownLeft, shownDone, shownTotal -- (written again only when they change, not every frame)
 	band:SetScript("OnUpdate", function()
 		local share, left = ns.RunProgress()
 		ui.runBar:Set(share)
-		if left ~= shownLeft then
-			shownLeft = left
-			ui.runLeft:SetText(left and L.RUN_LEFT:format(left) or "")
+		local run = ns.Run()
+		if run and (left ~= shownLeft or run.done ~= shownDone or run.total ~= shownTotal) then
+			shownLeft, shownDone, shownTotal = left, run.done, run.total
+			ui.runLeft:SetText(L.SKILL:format(run.done, run.total) .. (left and U.SEPARATOR .. L.RUN_LEFT:format(left) or ""))
 		end
 	end)
 	ui.runBand = band
@@ -1617,10 +1664,9 @@ local function QueueCell(stage, index, y)
 	cell.count:SetPoint("BOTTOMRIGHT", -3, 3)
 	cell:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then return ns.Unqueue(self.index) end
-		current, picked[self.step.line] = self.step.line, self.step.id
-		ns.Draw()
+		ns.GoToRecipe(self.step.line, self.step.id)
 	end)
-	Skin.Tooltip(cell, function() return { cell.recipeName or "", (U.UsingPad and U.UsingPad()) and L.QUEUE_CELL_DESC_PAD or L.QUEUE_CELL_DESC } end)
+	Skin.Tooltip(cell, function() return { cell.recipeName or "", U.PadWords(L, "QUEUE_CELL_DESC") } end)
 	return cell
 end
 
@@ -1660,7 +1706,10 @@ local function BuildPrompt(stage)
 	ui.promptText = Skin.Text(prompt, "GameTooltipText", "soft")
 	ui.promptText:SetPoint("TOP", ui.promptTitle, "BOTTOM", 0, -8)
 	ui.promptText:SetWidth(420)
-	ui.promptButton = Skin.Button(prompt, L.OPEN_PROFESSION, function() if current then PickProfession(current) end end, "main")
+	ui.promptText:SetJustifyH("CENTER")
+	ui.reading = Skin.Loading(prompt)
+	ui.reading:SetPoint("TOP", ui.promptTitle, "BOTTOM", 0, -8)
+	ui.promptButton = Skin.Button(prompt, L.OPEN_PROFESSION, function() if current then PickProfession(current, true) end end, "main")
 	ui.promptButton:SetPoint("TOP", ui.promptText, "BOTTOM", 0, -14)
 	ui.prompt = prompt
 end
@@ -1680,25 +1729,22 @@ local function BuildHeading()
 	ui.headKnown:SetPoint("TOPRIGHT", 0, -2)
 	ui.headBar = Skin.ProgressLine(heading, 4)
 	ui.headBar:SetPoint("TOPLEFT", ui.headName, "BOTTOMLEFT", 0, -7)
-	ui.headBar:SetWidth(300)
 	ui.headNext = Skin.Text(heading, "GameTooltipTextSmall", "muted")
 	ui.headNext:SetPoint("TOPLEFT", ui.headBar, "BOTTOMLEFT", 0, -3)
 	ui.heading = heading
 	ui.gameButton = Skin.SwapButton(window, swap, L.GAME_WINDOW_DESC)
-	ui.gameButton:SetPoint("TOPRIGHT", window, "TOPRIGHT", -HEAD_BUTTONS, ButtonTop())
+	ui.gameButton:SetPoint("TOPRIGHT", window, "TOPRIGHT", -HeadButtons(), ButtonTop())
 	-- The quiet "..." of the profession shown: forgetting it, for those who look there (its icon's right click too).
-	if Skin.RowMore and Skin.ActionCard then
-		ui.more = Skin.RowMore(window, function() ProfessionCard(ui.more, ui.more.known) end, nil, nil,
-			{ manual = true, below = true, tip = L.PROFESSION_MORE, tipPad = L.PROFESSION_MORE_PAD })
-		ui.more:Hide()
-	end
+	ui.more = Skin.RowMore(window, function() ProfessionCard(ui.more, ui.more.known) end, nil, nil,
+		{ manual = true, below = true, tip = L.PROFESSION_MORE, tipPad = L.PROFESSION_MORE_PAD })
+	ui.more:Hide()
 end
 
 -- Sizes -------------------------------------------------------------------------------------------------------
 
--- What a window of this size makes of each piece: the list's width and the stage's, the columns of cards and of
--- crafts, the step of each line down the stage; a small window draws its lines closer, a tall one gives them room
--- (more crafts that help, each card a little taller).
+-- What a window of this size makes of each piece: the list's width and the stage's, the columns of cards, the step of
+-- each line down the stage; a small window draws its lines closer, a tall one gives them room (each card a little
+-- taller).
 local function Metrics(width, height)
 	local margin = ui.margin
 	local m = {}
@@ -1707,33 +1753,25 @@ local function Metrics(width, height)
 	m.sw = inner - m.listW - STAGE_GAP
 	m.sh = height - Top() - margin
 	m.perRow = math.max(3, math.floor((m.listW - Skin.SCROLL_WIDTH) / CELL))
+	m.cell = math.floor((m.listW - Skin.SCROLL_WIDTH) / m.perRow) -- (the row of icons fills the list's width)
 	m.cols = m.sw >= 760 and 3 or 2
 	m.cardW = math.floor((m.sw - 8 * (m.cols - 1)) / m.cols)
 	m.hero = HERO_HEIGHT + math.floor((Skin.TextScale() - 1) * 50) -- (bigger words, a taller piece shown)
 	m.cardsTop = m.hero + 26
 	local lines = math.ceil(MAX_CARDS / m.cols)
-	-- (the crafts that help: in lines of three or four, as many lines as the height holds at the first step)
-	m.sugCols = math.max(3, math.min(4, math.floor((m.sw + 8) / 180)))
-	local function Natural(step, sugLines)
-		return m.cardsTop + lines * step + 2 + 36 + 22 + sugLines * 42 + (sugLines - 1) * 8 + 8 + 54
-	end
-	local sugMax = 1
-	while sugMax < 3 and MAX_SUGGEST > sugMax * m.sugCols and Natural(CARD_HEIGHT, sugMax + 1) <= m.sh do sugMax = sugMax + 1 end
-	-- (the lines the crafts that help take now: as many as there are, up to what the height holds)
-	m.sugMax = sugMax
-	local sugLines = math.min(ui.sugLines or 1, sugMax)
-	m.sugLines = sugLines
-	m.step = math.max(CARD_LEAST, math.min(CARD_MOST, math.floor((m.sh - Natural(0, sugLines)) / lines)))
+	-- (the cards, the actions, the crafts that help under their title, the queue)
+	local function Natural(step) return m.cardsTop + lines * step + 2 + 36 + 22 + 42 + 8 + 54 end
+	m.step = math.max(CARD_LEAST, math.min(CARD_MOST, math.floor((m.sh - Natural(0)) / lines)))
 	-- (a tall window: the piece shown takes half of what is left, the parts share the rest)
-	local bonus = math.min(70, math.floor(math.max(0, m.sh - Natural(m.step, sugLines)) / 2))
-	m.hero, m.cardsTop = m.hero + bonus, m.cardsTop + bonus
+	m.bonus = math.min(70, math.floor(math.max(0, m.sh - Natural(m.step)) / 2))
+	m.hero, m.cardsTop = m.hero + m.bonus, m.cardsTop + m.bonus
 	m.cardsRoom = lines * m.step
-	m.sugCount, m.sugW = math.min(MAX_SUGGEST, sugMax * m.sugCols), math.floor((m.sw - 8 * (m.sugCols - 1)) / m.sugCols)
+	m.sugW = math.floor((m.sw - 8 * (MAX_SUGGEST - 1)) / MAX_SUGGEST)
 	-- (a tall window: what is left of its height goes between the parts, a little to each)
-	local gap = math.min(24, math.floor(math.max(0, m.sh - Natural(m.step, sugLines)) / 3))
+	local gap = math.min(24, math.floor(math.max(0, m.sh - Natural(m.step)) / 3))
 	m.actionsY = m.cardsTop + m.cardsRoom + 2 + gap
 	m.progressTop = m.actionsY + 36 + gap
-	m.queueTop = m.progressTop + 22 + sugLines * 42 + (sugLines - 1) * 8 + 8 + gap
+	m.queueTop = m.progressTop + 22 + 42 + 8 + gap
 	return m
 end
 
@@ -1780,8 +1818,16 @@ local function PlaceStage(m)
 	-- (the words of the piece: what is left of the width after its icon and the model's room)
 	local right = sw - 16 - PLATE - 14 - 128
 	ui.heroRight = right
-	for _, text in ipairs({ ui.kicker, ui.title, ui.people }) do text:SetWidth(right) end
-	ui.source:SetWidth(right - 70)
+	ui.kicker:SetWidth(right)
+	ui.title:SetWidth(right)
+	-- (a taller piece: a second line for who knows it, under a source as much higher)
+	local second = math.ceil(14 * Skin.TextScale())
+	local two = m.bonus >= second
+	m.two = two
+	FitWords()
+	ui.source:SetPoint("BOTTOMLEFT", ui.hero, "BOTTOMLEFT", 16 + PLATE + 14, 26 + (two and second or 0))
+	ui.people:SetWordWrap(two)
+	ui.people:SetMaxLines(two and 2 or 1)
 	ui.timeline:SetWidth(right)
 	for index, card in ipairs(ui.cards) do PlaceCard(card, index) end
 	local y = -m.actionsY
@@ -1792,21 +1838,23 @@ local function PlaceStage(m)
 	ui.target:ClearAllPoints()
 	ui.target:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, y + 4)
 	ui.target:SetPoint("RIGHT", ui.create, "LEFT", -16, 0)
+	-- (its two lines one under the other, at every size of text)
+	ui.target:SetHeight(math.max(30, math.ceil(U.Measure(ui.target.label, "GetStringHeight", 12) + U.Measure(ui.target.name, "GetStringHeight", 14) + 2)))
 	ui.runBand:ClearAllPoints()
 	ui.runBand:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, y)
 	ui.runBand:SetSize(sw, 36)
-	ui.runText:SetWidth(sw - 200)
-	ui.runBar:SetWidth(sw - 130)
+	local stop = math.max(90, (ui.runStop:GetWidth() or 0) + 12)
+	ui.runLeft:SetPoint("TOPRIGHT", ui.runBand, "TOPRIGHT", -stop, -3)
+	ui.runBar:SetWidth(sw - 40 - stop)
 	ui.actionNote:ClearAllPoints()
 	ui.actionNote:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, y - 6)
 	ui.actionNote:SetWidth(sw)
 	ui.progressTitle:ClearAllPoints()
 	ui.progressTitle:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -m.progressTop)
 	for index, card in ipairs(ui.suggestions) do
-		local line, column = math.floor((index - 1) / m.sugCols), (index - 1) % m.sugCols
 		card:SetSize(m.sugW, 42)
 		card:ClearAllPoints()
-		card:SetPoint("TOPLEFT", stage, "TOPLEFT", column * (m.sugW + 8), -(m.progressTop + 22 + line * 50))
+		card:SetPoint("TOPLEFT", stage, "TOPLEFT", (index - 1) * (m.sugW + 8), -(m.progressTop + 22))
 	end
 	ui.queueTitle:ClearAllPoints()
 	ui.queueTitle:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -m.queueTop)
@@ -1828,28 +1876,21 @@ local function PlaceStage(m)
 	if not GameLook() then
 		ui.heading:ClearAllPoints()
 		ui.heading:SetPoint("TOPLEFT", window, "TOPLEFT", ui.margin + RAIL + 10 + m.listW + STAGE_GAP, -ui.margin + 6)
-		-- (never under the game window's button on its right: narrower when the window is)
-		local room = (window:GetWidth() or 0) - (ui.margin + RAIL + 10 + m.listW + STAGE_GAP) - HEAD_BUTTONS - (ui.gameButton:GetWidth() or 0) - 12
-		ui.heading:SetWidth(math.max(140, math.min(300, room - 26)))
 	end
+	FitHeading()
 end
 
 -- Every piece for this size (called at once, at each change of the size, as the window opens).
 local function Layout(self, width, height)
 	local pageWidth = width - ui.margin * 2 - RAIL - 10
-	-- (once more when the width changed the lines of advice: what is under them follows)
-	for _ = 1, 2 do
-		local lines = ui.sugLines
-		local m = Metrics(width, height)
-		ui.m, ui.stageWidth, ui.perRow = m, m.sw, m.perRow
-		PlaceList(m, height)
-		PlaceStage(m)
-		ns.PageSize(pageWidth)
-		ns.BookSize(pageWidth, height - Top() - ui.margin)
-		-- (what is drawn from the width, drawn again; the counts of the bags as they were)
-		if self:IsShown() and not ui.sized then ns.Draw(true) end
-		if ui.sugLines == lines then break end
-	end
+	local m = Metrics(width, height)
+	ui.m, ui.stageWidth, ui.perRow = m, m.sw, m.perRow
+	PlaceList(m, height)
+	PlaceStage(m)
+	ns.PageSize(pageWidth)
+	ns.BookSize(pageWidth, height - Top() - ui.margin)
+	-- (what is drawn from the width, drawn again; the counts of the bags as they were)
+	if self:IsShown() then ns.Draw(true) end
 	-- (the book's spells follow their rows: out of a fight only, as ns.BookPlace itself holds)
 	ns.BookPlace()
 end
@@ -1894,6 +1935,7 @@ local function Build(self)
 	window:HookScript("OnHide", function()
 		-- (the enchant's item picker goes with the bench: it chose for a recipe no longer on screen)
 		if picker then picker:Hide() end
+		ns.SetPreviewRank(nil) -- (another skill looked at: for this visit)
 		if not leaving and atBench and not swap.game then ns.CloseProfession() end
 	end)
 	ns.OnChanged(function() ns.Draw() end)
@@ -1936,7 +1978,9 @@ local function Arrive()
 	atBench = line ~= nil
 	-- (someone else's list, or the guild's: the game's window, as it is)
 	if not line then return swap:Place() end
-	current = line
+	if line ~= current then ns.SetPreviewRank(nil) end
+	current, openedAt = line, GetTime()
+	if ns.Recipes(line) == nil then C_Timer.After(READ_MOST + 0.1, ns.Draw) end -- (nothing came: the way out again)
 	ns.DB().last = line
 	if ns.CurrentPage() == "book" then ns.SetPage(nil) end -- (opened for a trade: its page)
 	if not swap.visiting then swap:Start() end
@@ -1963,7 +2007,7 @@ local function Leave()
 end
 
 function ns.Toggle()
-	if not ns.On() then return SayOff() end
+	if not ns.On() then return ns.SayOff() end
 	if window and window:IsShown() then return window:Hide() end
 	-- (the game's window on screen, asked for: the workbench takes its place again)
 	if atBench and swap.game then return ns.UseWorkbench() end
@@ -1971,14 +2015,13 @@ function ns.Toggle()
 end
 
 function ns.Open()
-	if not ns.On() then return SayOff() end
+	if not ns.On() then return ns.SayOff() end
 	if not window then Create() end
 	-- (no trade open: the book of your professions, the page that opens the workbench)
 	if not atBench then ns.SetPage("book") end
-	window:Show()
+	if window:IsShown() then ns.Draw() else window:Show() end
 end
 
-ns.Window = function() return window end -- (tests)
 ns.State = function() return { current = current, mode = swap and swap.game and "game" or "wanderer", atBench = atBench, entries = entries, ui = ui } end -- (tests)
 
 -- Init -----------------------------------------------------------------------------------------------------------
@@ -2021,17 +2064,20 @@ end
 
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
-	-- (built on Wanderer's API 31 (Skin.Window, the one maker of every window): an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 37 then return W.Print(L.NEEDS_WANDERER) end
+	-- (built on Wanderer's API 38, Skin.Slider: an older Wanderer is only asked to update, nothing of it is called)
+	if (W.API or 1) < 38 then return W.Print(L.NEEDS_WANDERER) end
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
-	if W and W.Skin and W.Skin.PadStandIn then
-		W.Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
-			wanted = function() return ns.On() and Replaces() end,
-			game = function()
-				local book = _G.ProfessionsBookFrame
-				return book and book:IsShown() and book or _G.ProfessionsFrame
-			end,
-			open = function() ns.Open() end, window = function() return window end })
+	Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
+		wanted = function() return ns.On() and Replaces() end,
+		game = function()
+			local book = _G.ProfessionsBookFrame
+			return book and book:IsShown() and book or _G.ProfessionsFrame
+		end,
+		open = function() ns.Open() end, window = function() return window end })
+	-- (switched on or off: the maps too, which draw this addon's gathering spots)
+	local function Switched()
+		ns.Changed()
+		ns.GatherChanged()
 	end
 	W.RegisterExtension({
 		key = "professions",
@@ -2042,9 +2088,9 @@ function ns.Init()
 		defaults = { enabled = true, replace = true, takeKey = true, guild = false, gatherAhead = false,
 			trackReminder = true, trackSwap = false, trackEvery = 12, recipeTip = true },
 		launcher = { label = L.TITLE, open = function() ns.Toggle() end },
-		refresh = function() ns.Changed() end,
+		refresh = Switched,
 		options = function(o)
-			local enabled = o.Checkbox("professions", "enabled", L.ENABLE, L.ENABLE_DESC, ns.Changed)
+			local enabled = o.Checkbox("professions", "enabled", L.ENABLE, L.ENABLE_DESC, Switched)
 			local on = o.IsOn("professions", "enabled")
 			o.Under(o.Button(L.TITLE, L.OPEN, L.OPEN_DESC, function()
 				o.CloseSettings()
@@ -2054,12 +2100,13 @@ function ns.Init()
 			o.Under(o.Checkbox("professions", "takeKey", L.TAKE_KEY, L.TAKE_KEY_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "guild", L.GUILD, L.GUILD_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "recipeTip", L.RECIPE_TIP, L.RECIPE_TIP_DESC), enabled, on)
-			-- (greyed without a gathering trade, or with the layer turned off in Wanderer Maps)
+			-- (greyed without a gathering trade; it needs the layer of Wanderer Maps, which draws the spots)
 			local ahead = o.Under(o.Checkbox("professions", "gatherAhead", L.GATHER_AHEAD, L.GATHER_AHEAD_DESC, ns.GatherChanged), enabled, on)
-			ahead.usable = function()
-				local maps = W.Settings("maps")
-				return ns.GatherJobs()[1] ~= nil and not (maps and maps.gather == false)
-			end
+			ahead.usable = function() return ns.GatherJobs()[1] ~= nil end
+			o.Needs(ahead, function()
+				local maps = _G.WandererMaps ~= nil and W.Settings("maps")
+				return maps and maps.enabled and maps.gather ~= false or false
+			end, "Wanderer Maps")
 			-- (the tracking: a notice when it is gone, on; the two taking turns for who has both trades, off)
 			local remind = o.Under(o.Checkbox("professions", "trackReminder", L.TRACK_REMINDER, L.TRACK_REMINDER_DESC, ns.TrackingChanged), enabled, on)
 			remind.usable = function() return ns.GatherJobs()[1] ~= nil end
@@ -2120,7 +2167,7 @@ function ns.Init()
 	ns.InitGuild()
 	ns.InitTracking()
 	ns.InitTooltip()
-	if W.OnCharacterForgotten then W.OnCharacterForgotten(ns.ForgetCharacter) end
+	W.OnCharacterForgotten(ns.ForgetCharacter)
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
 		"NEW_RECIPE_LEARNED", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "MERCHANT_SHOW", "MERCHANT_UPDATE", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do

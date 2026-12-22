@@ -9,10 +9,11 @@ local W = Wanderer
 local U = W and W.Util
 local Skin = W and W.Skin
 
--- (the kit's rich row: as many as the page holds; read as it is, an older Wanderer has none)
+-- (the kit's rich row: as many as the page holds; read as it is, before Wanderer's version is checked)
 local ROW_HEIGHT = (Skin and rawget(Skin, "ROW") or { rich = 54 }).rich
 local LIST_TOP = 72
-local MOST_RESULTS = 100
+local MOST_GAINS = 10 -- (the recipes named in a specialization's tooltip; the others counted)
+local ACTION_RIGHT, NOTE_LEFT = 6, 4 + 36 + 9 -- (a row's button from the row's edge; its words after its icon)
 local EMPTY = {}
 local ICONS = { book = "Interface\\Icons\\INV_Misc_Book_09", favor = "Interface\\Icons\\INV_Misc_Coin_02", people = "Interface\\Icons\\INV_Misc_GroupLooking",
 	camp = "Interface\\Icons\\Spell_Fire_Fire", writs = "Interface\\Icons\\INV_Scroll_03", specs = "Interface\\Icons\\INV_Misc_Book_11" }
@@ -31,8 +32,8 @@ local function Toggle(key)
 	end
 end
 
-local function ReachesPlace(place, title, info)
-	return { label = L.GO, tip = L.GO_DESC, run = function() U.Go(place.map, place.x, place.y, title, info) end }
+local function ReachesPlace(place, title, words)
+	return { label = L.GO, tip = L.GO_DESC, run = function() ns.GoThere(place.map, place.x, place.y, title, words) end }
 end
 
 local function FactionFits(row)
@@ -86,8 +87,8 @@ end
 local function FavorView()
 	local have, goal = ns.FavorAmount(), ns.FavorGoal()
 	local mine = MyLines()
-	local rows = {}
-	for _, spell in ipairs(ns.FavorSpells()) do
+	local rows, spells = {}, ns.FavorSpells()
+	for _, spell in ipairs(spells) do
 		local row = FavorRow(spell, have, mine, goal)
 		if row then rows[#rows + 1] = row end
 	end
@@ -107,7 +108,9 @@ local function FavorView()
 	end
 	return { title = L.PAGE_FAVOR, sub = have and L.FAVOR_HAVE:format(have) or L.FAVOR_UNKNOWN,
 		sub2 = recipe and info and L.FAVOR_GOAL_LINE:format(recipe.name, have or 0, info.cost) or nil,
-		share = have and info and info.cost and math.min(have / info.cost, 1) or nil, rows = rows, empty = L.FAVOR_EMPTY,
+		share = have and info and info.cost and math.min(have / info.cost, 1) or nil, rows = rows,
+		-- (what leaves the page empty: nothing known, else a switch)
+		empty = not spells[1] and L.FAVOR_EMPTY or switches.favorAfford and L.FAVOR_EMPTY_AFFORD or switches.favorMine and L.FAVOR_EMPTY_MINE or L.FAVOR_EMPTY,
 		go = place and place.map and ReachesPlace(place, L.PAGE_FAVOR, L.FAVOR_MERCHANTS) or nil,
 		switches = { { label = L.FAVOR_MINE, on = switches.favorMine, tip = L.FAVOR_MINE_DESC, run = Toggle("favorMine") },
 			{ label = L.FAVOR_AFFORD, on = switches.favorAfford, tip = L.FAVOR_AFFORD_DESC, run = Toggle("favorAfford") } } }
@@ -121,6 +124,7 @@ local function PeopleRow(who)
 		crafts[#crafts + 1] = craft.name .. " " .. craft.rank .. "/" .. craft.max
 	end
 	local waits, tips = {}, { who.name }
+	for _, craft in ipairs(crafts) do tips[#tips + 1] = craft end
 	for _, cooldown in ipairs(ns.CooldownsOf(who)) do
 		local state = cooldown.left and ns.WaitWords(cooldown.left) or Skin.Colorize(L.READY, "good")
 		tips[#tips + 1] = cooldown.name .. " : " .. state
@@ -128,15 +132,16 @@ local function PeopleRow(who)
 	end
 	local r, g, b = U.ClassColor(who.class)
 	return { icon = "Interface\\Icons\\ClassIcon_" .. tostring(who.class or "Warrior"), title = who.name, titleColor = r and { r, g, b } or nil,
-		note = crafts[1] and table.concat(crafts, "  ·  ") or L.PEOPLE_NO_CRAFT, right = table.concat(waits, "  ·  "), tip = tips[2] and tips or nil }
+		note = crafts[1] and table.concat(crafts, U.SEPARATOR) or L.PEOPLE_NO_CRAFT, right = table.concat(waits, U.SEPARATOR), tip = tips[2] and tips or nil }
 end
 
 local function PeopleView()
 	local rows = {}
 	if query ~= "" then
-		for _, found in ipairs(ns.WhoKnows(query, MOST_RESULTS)) do
+		for _, found in ipairs(ns.WhoKnows(query)) do
 			local recipe = Describe(found.id)
-			rows[#rows + 1] = { icon = recipe and recipe.icon, item = recipe and recipe.item, title = found.name, note = table.concat(found.who, ", "),
+			local names = table.concat(found.who, ", ")
+			rows[#rows + 1] = { icon = recipe and recipe.icon, item = recipe and recipe.item, title = found.name, names = found.who, tip = { found.name, names },
 				onClick = ns.Profession(found.line) and function() ns.GoToRecipe(found.line, found.id) end or nil }
 		end
 	else
@@ -170,7 +175,7 @@ local function CampView()
 				blueprint = known and label or nil
 			end
 			rows[#rows + 1] = { order = camp.tier * 1000 + camp.skill, icon = recipe.icon, item = recipe.item, title = recipe.name, right = state,
-				note = L.CAMP_TIER:format(camp.tier, camp.skill) .. (blueprint and "  ·  " .. L.CAMP_BLUEPRINT:format(blueprint) or ""),
+				note = L.CAMP_TIER:format(camp.tier, camp.skill) .. (blueprint and U.SEPARATOR .. L.CAMP_BLUEPRINT:format(blueprint) or ""),
 				faded = not recipe.learned, onClick = function() ns.GoToRecipe(recipe.line, spell) end }
 		end
 	end
@@ -195,8 +200,8 @@ local function WritRow(item, writ, held, mine)
 		state = Skin.Colorize(can > 0 and L.PROGRESS_CAN:format(can) or L.PROGRESS_SHORT, can > 0 and "good" or "soft")
 	end
 	return { order = (held > 0 and 0 or 1), name = name or "", icon = U.ItemIcon(item), item = item, title = name or "", right = state, faded = held == 0,
-		note = L.WRIT_ASKS:format(writ.count or 1, product) .. (writ.map and "  ·  " .. (U.MapName(writ.map) or "") or ""),
-		action = writ.map and writ.x and ReachesPlace(writ, name or "", L.PAGE_WRITS) or nil,
+		note = L.WRIT_ASKS:format(writ.count or 1, product) .. (writ.map and U.SEPARATOR .. (U.MapName(writ.map) or "") or ""),
+		action = writ.map and writ.x and writ.y and ReachesPlace(writ, name or "", L.PAGE_WRITS) or nil,
 		onClick = recipe.learned and function() ns.GoToRecipe(recipe.line, writ.spell) end or nil }
 end
 
@@ -243,16 +248,17 @@ local function SpecsView()
 		end
 	end
 	for _, spec in ipairs(specs) do
-		local name = C_Spell and C_Spell.GetSpellName and U.Clean(U.Safe(C_Spell.GetSpellName, spec.spell)) or "?"
+		local name = U.SpellName(spec.spell) or "?"
 		local chosen = U.Clean(U.Safe(IsPlayerSpell, spec.spell)) and true or false
 		local level = U.Clean(U.Safe(UnitLevel, "player")) or 0
 		local reachable = profession and profession.rank >= (spec.skill or 0) and level >= (spec.level or 0)
 		local gains = Gains(line, spec.spell)
 		local tip = { name, L.SPEC_GAINS:format(#gains) }
-		for index = 1, math.min(#gains, 10) do tip[#tip + 1] = gains[index] end
+		for index = 1, math.min(#gains, MOST_GAINS) do tip[#tip + 1] = gains[index] end
+		if #gains > MOST_GAINS then tip[#tip + 1] = "+ " .. #gains - MOST_GAINS end
 		local state = chosen and Skin.Colorize(L.SPEC_CHOSEN, "good") or Skin.Colorize(reachable and L.SPEC_OPEN or L.SPEC_LOCKED, reachable and "gold" or "muted")
-		rows[#rows + 1] = { icon = C_Spell and C_Spell.GetSpellTexture and U.Clean(U.Safe(C_Spell.GetSpellTexture, spec.spell)), title = name, right = state, tip = tip,
-			note = L.SPEC_NEEDS:format(spec.level or 0, spec.skill or 0) .. "  ·  " .. L.SPEC_GAINS:format(#gains),
+		rows[#rows + 1] = { icon = U.SpellIcon(spec.spell), title = name, right = state, tip = tip,
+			note = L.SPEC_NEEDS:format(spec.level or 0, spec.skill or 0) .. U.SEPARATOR .. L.SPEC_GAINS:format(#gains),
 			action = spec.map and not chosen and ReachesPlace(spec, name, L.PAGE_SPECS) or nil }
 	end
 	return { title = L.PAGE_SPECS, sub = Skin.Colorize(L.SPEC_WARNING, "warn"), rows = rows, empty = L.SPECS_EMPTY }
@@ -269,40 +275,36 @@ local function NewRow(parent)
 	row.ground = row:CreateTexture(nil, "BACKGROUND")
 	row.ground:SetAllPoints()
 	-- (the game look: no ground of Wanderer's, the game's own hover picture under the mouse)
-	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	local game = Skin.GameWindows()
 	local rest = game and 0 or 0.03
 	row.ground:SetColorTexture(1, 1, 1, rest)
 	row.icon = Skin.Icon(row, 36)
 	row.icon:SetPoint("LEFT", 4, 0)
 	row.title = Skin.Text(row, "GameTooltipText", "text")
 	row.title:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 9, -2)
-	row.title:SetPoint("TOPRIGHT", row, "TOPRIGHT", -270, -5)
 	row.title:SetJustifyH("LEFT")
 	row.title:SetWordWrap(false)
 	row.note = Skin.Text(row, "GameTooltipTextSmall", "muted")
 	row.note:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 9, 2)
-	row.note:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -270, 5)
 	row.note:SetJustifyH("LEFT")
 	row.note:SetWordWrap(false)
 	row.right = Skin.Text(row, "GameTooltipTextSmall", "soft")
-	row.right:SetPoint("RIGHT", row, "RIGHT", -112, 0)
-	row.right:SetWidth(150)
 	row.right:SetJustifyH("RIGHT")
 	row.right:SetWordWrap(false)
 	row.action = Skin.SmallButton(row, "", function(self) if self.run then self.run() end end, function() return row.action.tip or "" end)
-	row.action:SetPoint("RIGHT", -6, 0)
+	row.action:SetPoint("RIGHT", -ACTION_RIGHT, 0)
 	row:SetScript("OnEnter", function(self)
 		-- (the kit's hover tint)
-		if game then Skin.HoverTint(self.ground) else self.ground:SetColorTexture(1, 1, 1, 0.03 + (Skin.HOVER or 0.05)) end
+		if game then Skin.HoverTint(self.ground) else self.ground:SetColorTexture(1, 1, 1, 0.03 + Skin.HOVER) end
+		-- (an item's row: the item itself, and under it the names its line had to cut; else what the row has to say)
 		local data = self.data
-		if data and data.tip and not data.item then Skin.ShowTip(self, data.tip, "ANCHOR_RIGHT") end
+		if not data then return end
+		Skin.ShowGameTip(self, data.item, "ANCHOR_RIGHT", (data.item and self.cut and { { data.tip[2], Skin.RGB("soft") } }) or (not data.item and data.tip) or nil)
 	end)
 	row:SetScript("OnLeave", function(self)
 		self.ground:SetColorTexture(1, 1, 1, rest)
 		Skin.HideTip(self)
 	end)
-	-- (an item's row: the item itself under the mouse)
-	Skin.ItemTooltip(row, function(self) return self.data and self.data.item end, "ANCHOR_RIGHT")
 	row:SetScript("OnClick", function(self) if self.data and self.data.onClick then self.data.onClick() end end)
 	return row
 end
@@ -319,6 +321,33 @@ local function FillRow(row, data)
 	if data.action then
 		row.action.run, row.action.tip = data.action.run, data.action.tip
 		row.action:SetLabel(data.action.label)
+	end
+end
+
+-- The column at the right, the same for every row of the page: its words left of the widest button (at the row's edge
+-- when no row of the page has one), the name and its line up to them.
+local function PlaceColumns(view)
+	local acts, words = false, 0
+	for _, data in ipairs(view.rows) do acts = acts or data.action ~= nil end
+	-- (the widest seen on this page: the column keeps its place while the list scrolls)
+	if widgets.buttonsOf ~= page then widgets.buttonsOf, widgets.buttons = page, 0 end
+	for _, row in ipairs(widgets.rows) do
+		if row:IsShown() then
+			if row.action:IsShown() then widgets.buttons = math.max(widgets.buttons, row.action:GetWidth() or 0) end
+			words = math.max(words, math.ceil(U.Measure(row.right, "GetStringWidth", 0)))
+		end
+	end
+	words = math.min(words, math.floor((pageWidth or 818) / 3))
+	local edge = acts and widgets.buttons > 0 and ACTION_RIGHT + widgets.buttons + 10 or 8
+	local textEnd = edge + (words > 0 and words + 14 or 0)
+	for _, row in ipairs(widgets.rows) do
+		row.right:SetPoint("RIGHT", row, "RIGHT", -edge, 0)
+		row.right:SetWidth(math.max(1, words + 1))
+		row.title:SetPoint("TOPRIGHT", row, "TOPRIGHT", -textEnd, -5)
+		row.note:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -textEnd, 5)
+		-- (who knows it: as many names as the line holds, the others counted)
+		local names = row:IsShown() and row.data.names
+		row.cut = names and ns.FitNames(row.note, names, (pageWidth or 818) - Skin.SCROLL_WIDTH - 2 - NOTE_LEFT - textEnd) or false
 	end
 end
 
@@ -352,6 +381,7 @@ local function Build(parent)
 	w.list:SetScript("OnMouseWheel", function(_, delta)
 		offset = offset - delta * 2
 		ns.Draw()
+		Skin.RefreshHover(w.list)
 	end)
 	w.scroll = Skin.ScrollBar(w.frame, function(value)
 		offset = math.floor(value + 0.5)
@@ -362,6 +392,7 @@ local function Build(parent)
 	w.empty = Skin.Text(w.list, "GameTooltipText", "muted")
 	w.empty:SetPoint("TOP", 0, -40)
 	w.empty:SetWidth(520)
+	w.empty:SetJustifyH("CENTER")
 	return w
 end
 
@@ -452,6 +483,7 @@ function ns.DrawPage(parent, left, top, right, bottom)
 		end
 	end
 	for index = fits + 1, #widgets.rows do widgets.rows[index]:Hide() end
+	PlaceColumns(view)
 	widgets.scroll:Set(#view.rows, fits, offset)
 	widgets.empty:SetShown(#view.rows == 0)
 	widgets.empty:SetText(view.empty or "")

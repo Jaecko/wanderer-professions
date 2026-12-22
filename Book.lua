@@ -52,10 +52,8 @@ local function SpellsByLine()
 				local id = tonumber(spell) or tonumber(action)
 				if id and kind ~= flyout then
 					local name, sub = U.Safe(book.GetSpellBookItemName, slot, bank)
-					name = U.Clean(name)
-					if not name and C_Spell and C_Spell.GetSpellName then name = U.Clean(U.Safe(C_Spell.GetSpellName, id)) end
-					local icon = book.GetSpellBookItemTexture and U.Clean(U.Safe(book.GetSpellBookItemTexture, slot, bank))
-					if not icon and C_Spell and C_Spell.GetSpellTexture then icon = U.Clean(U.Safe(C_Spell.GetSpellTexture, id)) end
+					name = U.Clean(name) or U.SpellName(id)
+					local icon = book.GetSpellBookItemTexture and U.Clean(U.Safe(book.GetSpellBookItemTexture, slot, bank)) or U.SpellIcon(id)
 					local passive = book.IsSpellBookItemPassive and U.Clean(U.Safe(book.IsSpellBookItemPassive, slot, bank)) == true
 					sub = U.Clean(sub)
 					list[#list + 1] = { id = id, name = name or "?", sub = (type(sub) == "string" and sub ~= "") and sub or nil, icon = icon,
@@ -162,7 +160,6 @@ local function Carrier()
 	if carrier then return carrier end
 	carrier = Skin.SecureCarrier(ns.Window(), { shown = function() return page ~= nil and page.frame:IsVisible() end,
 		place = function() ns.BookPlace() end })
-	ns.bookCarrier = carrier
 	return carrier
 end
 
@@ -173,7 +170,7 @@ local function Place(button, row)
 	if not (right and centre) then return end
 	button:SetScale((row:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1))
 	button:ClearAllPoints()
-	button:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", right - (Skin.ROW_MORE or 26) - 8 - (button.fromRight or 0), centre)
+	button:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", right - Skin.ROW_MORE - 8 - (button.fromRight or 0), centre)
 	button:SetFrameLevel(row:GetFrameLevel() + 3)
 end
 
@@ -209,7 +206,7 @@ local function NewSpellButton(_, rowNumber, number)
 	-- (a controller drags nothing: its left button shows its bars, a press puts the spell on one)
 	button.padAlt = function(self)
 		local spell = self.spell
-		if not spell or spell.passive or spell.future or not Skin.PadPlaceSpell then return end
+		if not spell or spell.passive or spell.future then return end
 		Skin.PadPlaceSpell(spell.id, spell.name)
 	end
 	button.padAltWord = "BAR"
@@ -228,7 +225,7 @@ local function NewRow(number)
 	row.ground = row:CreateTexture(nil, "BACKGROUND")
 	row.ground:SetAllPoints()
 	-- (the game look: no ground of Wanderer's, the game's own hover picture under the mouse)
-	local game = rawget(Skin, "GameWindows") ~= nil and Skin.GameWindows()
+	local game = Skin.GameWindows()
 	local rest = game and 0 or 0.03
 	row.ground:SetColorTexture(1, 1, 1, rest)
 	row.icon = Skin.RoundPortrait(row, 36)
@@ -246,16 +243,14 @@ local function NewRow(number)
 	row.hint:SetJustifyH("LEFT")
 	row.buttons = {}
 	-- (the row's "...": forgetting a main profession, shown under the mouse and the controller's choice)
-	if Skin.RowMore and Skin.ActionCard then
-		row.more = Skin.RowMore(row, function() ns.ForgetCard(row.more, row.entry and row.entry.known) end, nil, nil,
-			{ tip = L.PROFESSION_MORE, tipPad = L.PROFESSION_MORE_PAD })
-		-- (only a main profession can be forgotten: no "..." on the others)
-		row.more:HookScript("OnShow", function(self)
-			if not (row.entry and ns.CanForget(row.entry.known)) then self:Hide() end
-		end)
-	end
+	row.more = Skin.RowMore(row, function() ns.ForgetCard(row.more, row.entry and row.entry.known) end, nil, nil,
+		{ tip = L.PROFESSION_MORE, tipPad = L.PROFESSION_MORE_PAD })
+	-- (only a main profession can be forgotten: no "..." on the others)
+	row.more:HookScript("OnShow", function(self)
+		if not (row.entry and ns.CanForget(row.entry.known)) then self:Hide() end
+	end)
 	row:SetScript("OnEnter", function(self)
-		if game then Skin.HoverTint(self.ground) else self.ground:SetColorTexture(1, 1, 1, 0.03 + (Skin.HOVER or 0.05)) end
+		if game then Skin.HoverTint(self.ground) else self.ground:SetColorTexture(1, 1, 1, 0.03 + Skin.HOVER) end
 		Skin.ShowHelp(self, RowWords, "ANCHOR_RIGHT", self.entry and self.entry.known.name)
 	end)
 	row:SetScript("OnLeave", function(self)
@@ -286,6 +281,7 @@ local function Build(parent)
 	made.sub:SetJustifyH("LEFT")
 	made.empty = Skin.Text(frame, "GameTooltipText", "muted")
 	made.empty:SetPoint("TOP", 0, -TOP - 60)
+	made.empty:SetJustifyH("CENTER")
 	return made
 end
 
@@ -354,7 +350,7 @@ local function Layout(entries)
 		row.padRight = ns.CanForget(entry.known) or nil
 		local count = #entry.spells
 		-- (the hint under the bar stops where the spells begin)
-		row.hint:SetWidth(math.max(120, math.min(560, pageWidth - 60 - (count * (SPELL + SPELL_GAP) + (Skin.ROW_MORE or 26) + 8) - 24)))
+		row.hint:SetWidth(math.max(120, math.min(560, pageWidth - 60 - (count * (SPELL + SPELL_GAP) + Skin.ROW_MORE + 8) - 24)))
 		for slot = 1, math.max(count, #row.buttons) do
 			local spell = entry.spells[slot]
 			local button = row.buttons[slot]

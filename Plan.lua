@@ -17,7 +17,9 @@ local YIELD = { orange = 1, yellow = 0.75, green = 0.25 }
 local WORTH_LEARNING = 0.8 -- a recipe to learn must bring the cost under this share of the plan without it
 local STICK = 1.25 -- a recipe is kept while it costs no more than this times the best one
 local TARGET_STEPS = { 1, 5 } -- what the buttons add to the target
-local WIDTH, MADE_ROWS = 460, 16
+local WIDTH, WIDTH_MOST, MADE_ROWS = 460, 760, 16
+local NAME_LEAST = 150 -- (a name's room in the table; the rest of its width beside the words of a line: AROUND)
+local AROUND = 190
 
 -- What the paliers say a recipe gives at this skill: its colour, nil when it gives nothing (red or grey).
 local function Tier(recipe, skill)
@@ -200,35 +202,35 @@ local function Draw()
 	list.empty:SetShown(entries[1] == nil)
 end
 
--- Worked out now (not in a fight): the plan to the target, drawn.
+-- Worked out now, drawn: the plan to the target. Never in a fight: nothing is shown of the former one, and it is worked
+-- out as the fight ends.
 local function Recalc()
-	if InCombatLockdown() then
-		sheet.summary:SetText(L.PLAN_FIGHT)
-		return
-	end
+	local fight = InCombatLockdown()
 	local line = sheet.line
 	local trade = ns.Profession(line, true)
 	if not trade then return sheet:Hide() end
 	sheet.target = math.max(trade.rank + 1, math.min(sheet.target or trade.most, trade.most))
-	local plan = ns.Plan(line, sheet.target)
+	local plan = not fight and ns.Plan(line, sheet.target) or nil
 	sheet.plan = plan
 	sheet.range:SetText(L.PLAN_RANGE:format(trade.rank, sheet.target))
 	sheet.cap:SetText(L.PLAN_CAP:format(trade.most))
-	sheet.summary:SetText(Words(plan))
+	sheet.summary:SetText(fight and L.PLAN_FIGHT or Words(plan))
+	list.empty:SetText(fight and "" or L.PLAN_NONE)
 	entries = Entries(plan)
 	list.offset = 0
 	local missing = 0
 	for _, part in ipairs(plan and plan.parts or EMPTY) do
 		if part.missing > 0 then missing = missing + 1 end
 	end
+	sheet.shop:SetShown(ns.Auction() ~= nil)
 	sheet.shop:SetEnabled(missing > 0 and ns.Auction() ~= nil)
 	-- (the summary may take another line: the table takes the room)
 	sheet.Adapt()
 	Draw()
+	if fight then U.AfterFight("professionsPlan", function() if sheet:IsShown() then Recalc() end end) end
 end
 
 local function Step(delta)
-	if InCombatLockdown() then return end
 	sheet.target = (sheet.target or 0) + delta
 	Skin.Play("click")
 	Recalc()
@@ -267,8 +269,8 @@ local function Build(self)
 	self.summary:SetPoint("RIGHT", self, "RIGHT", -margin, 0)
 	self.summary:SetJustifyH("LEFT")
 	list = Skin.Table(self, {
-		width = WIDTH - margin * 2, rows = MADE_ROWS, most = 40, rowHeight = Skin.ROW.normal, titles = false, nameLeast = 150,
-		columns = { { key = "a", title = "", width = 70 }, { key = "b", title = "", width = 110, grow = 1 } },
+		width = self.spec.width - margin * 2, rows = MADE_ROWS, most = 40, rowHeight = Skin.ROW.normal, titles = false, nameLeast = NAME_LEAST,
+		columns = { { key = "a", title = "", width = 70 }, { key = "b", title = "", width = self.spec.wordsWidth, grow = 1 } },
 		onDraw = Draw,
 		onClick = function(entry)
 			-- (a step shows its recipe on the bench)
@@ -281,9 +283,9 @@ local function Build(self)
 		row:HookScript("OnEnter", function(this)
 			local entry = this.entry
 			if not entry then return end
-			if entry.part and Skin.ShowGameTip then
+			if entry.part then
 				Skin.ShowGameTip(this, entry.part.id)
-			elseif entry.step and not entry.step.recipe.learned and Skin.ShowTip then
+			elseif entry.step and not entry.step.recipe.learned then
 				Skin.ShowTip(this, { entry.step.recipe.name, { ns.SourceWords(entry.step.recipe), Skin.RGB("soft") } }, "ANCHOR_RIGHT")
 			end
 		end)
@@ -299,21 +301,36 @@ local function Layout(self, width, height)
 	local margin = self.margin
 	self.summary:SetWidth(width - margin * 2)
 	local top = self.bodyTop + U.Measure(self.range, "GetStringHeight", 18) + 8 + 18 + 8 + U.Measure(self.summary, "GetStringHeight", 12) + 10
-	list:Resize(width - margin * 2, math.max(60, height - top - margin - 26 - 8))
+	list:Resize(width - margin * 2, math.max(60, height - top - margin - (self.shop:IsShown() and 26 + 8 or 0)))
 end
 
 local function Refresh() Recalc() end
 
+-- The room of a line's words ("bank 120 · 45 missing"), in this language and at this size of text.
+local function WordsRoom(owner)
+	local probe = Skin.Text(owner, "GameTooltipText", "text")
+	local most = 110
+	for _, words in ipairs({ ns.Joined(L.PLAN_BANK:format(888), L.PLAN_MISSING:format(888)), L.PLAN_TIMES:format(88) }) do
+		probe:SetText(words)
+		most = math.max(most, math.ceil(U.Measure(probe, "GetStringWidth", 110)) + 4)
+	end
+	probe:SetText("")
+	probe:Hide()
+	return most
+end
+
 local function Create(owner)
+	local words = WordsRoom(owner)
+	local least = math.min(WIDTH_MOST, AROUND + words + math.ceil(NAME_LEAST * math.max(1, Skin.TextScale())))
 	Skin.Window({ name = "WandererProfessionsPlan", kind = "sheet", parent = owner, title = L.PLAN, key = "plan",
-		width = WIDTH, height = 520, minWidth = 380, maxWidth = 760, still = "height", beside = { still = true },
-		pad = { takes = true }, Build = Build, Layout = Layout, Refresh = Refresh })
+		width = math.max(WIDTH, least), height = 520, minWidth = least, maxWidth = WIDTH_MOST, still = "height", beside = { still = true },
+		pad = { takes = true }, wordsWidth = words, Build = Build, Layout = Layout, Refresh = Refresh })
 	sheet:Hide()
 end
 
 -- The button under "To progress": the sheet beside the workbench, for the profession shown (again: put away).
 function ns.OpenPlan()
-	local owner, line = ns.Window and ns.Window(), ns.CurrentLine()
+	local owner, line = ns.Window(), ns.CurrentLine()
 	local trade = line and ns.Profession(line, true)
 	if not (owner and trade and trade.rank < trade.most) then return end
 	if not sheet then Create(owner) end
@@ -322,9 +339,9 @@ function ns.OpenPlan()
 	sheet:Open(owner)
 end
 
--- Another profession shown: the plan was for the former one.
-ns.OnChanged(function()
+-- Another profession shown (the bench asks at each drawing): the plan was for the former one.
+function ns.PlanFollow()
 	if sheet and sheet:IsShown() and sheet.line ~= ns.CurrentLine() then sheet:Hide() end
-end)
+end
 
 function ns.PlanSheet() return sheet end -- (tests)

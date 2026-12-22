@@ -11,27 +11,19 @@ local Safe, Clean = U and U.Safe, U and U.Clean
 
 local EMPTY = {}
 local TREE_DEPTH = 3
--- A profession's ceiling -> the next rank: the skill and the level it asks.
-local NEXT_RANKS = { [75] = { word = "RANK_JOURNEYMAN", skill = 50, level = 10 }, [150] = { word = "RANK_EXPERT", skill = 125, level = 20 },
-	[225] = { word = "RANK_ARTISAN", skill = 200, level = 35 } }
+local RANK_WORDS = { [75] = "RANK_JOURNEYMAN", [150] = "RANK_EXPERT", [225] = "RANK_ARTISAN" } -- (a ceiling -> the rank after it)
 
 local function Account()
 	WandererProfessionsAccountDB = type(WandererProfessionsAccountDB) == "table" and WandererProfessionsAccountDB or {}
-	local db = WandererProfessionsAccountDB
-	for _, part in ipairs({ "characters", "favor" }) do
-		if type(db[part]) ~= "table" then db[part] = {} end
-	end
-	return db
+	U.Sub(WandererProfessionsAccountDB, "characters")
+	U.Sub(WandererProfessionsAccountDB, "favor")
+	return WandererProfessionsAccountDB
 end
 
 local function Mine()
-	local characters = Account().characters
-	local key = W.CharacterKey()
-	characters[key] = type(characters[key]) == "table" and characters[key] or {}
-	local mine = characters[key]
-	for _, part in ipairs({ "lines", "cooldowns" }) do
-		if type(mine[part]) ~= "table" then mine[part] = {} end
-	end
+	local mine = U.Sub(Account().characters, W.CharacterKey())
+	U.Sub(mine, "lines")
+	U.Sub(mine, "cooldowns")
 	return mine
 end
 
@@ -96,7 +88,7 @@ function ns.CooldownsOf(who)
 	end
 	local entry = Account().characters[who.key]
 	for id, ready in pairs(type(entry) == "table" and entry.cooldowns or EMPTY) do
-		local name = C_Spell and C_Spell.GetSpellName and Clean(Safe(C_Spell.GetSpellName, id))
+		local name = U.SpellName(id)
 		local kept = false
 		for _, other in ipairs(named) do
 			if name and name:sub(1, #other) == other then kept = true end
@@ -107,16 +99,16 @@ function ns.CooldownsOf(who)
 	return list
 end
 
--- Who knows what, for a search by name: { { id, line, name, who = { names } } } (at most `most`).
-function ns.WhoKnows(query, most)
+-- Who knows what, for a search by name: { { id, line, name, who = { names } } }.
+function ns.WhoKnows(query)
 	local folded, found, index = U.Fold(query), {}, {}
 	local characters = Account().characters
 	for _, who in ipairs(W.Characters()) do
 		local entry = characters[who.key]
 		for line, book in pairs(type(entry) == "table" and entry.lines or EMPTY) do
 			for id in pairs(book.known or EMPTY) do
-				local name = index[id] and index[id].name or (C_Spell and C_Spell.GetSpellName and Clean(Safe(C_Spell.GetSpellName, id)))
-				if name and U.Matches(name, query, folded) then
+				local name = index[id] and index[id].name or U.SpellName(id)
+				if name and U.Matches(name, folded, true) then
 					local row = index[id]
 					if not row then
 						row = { id = id, line = line, name = name, who = {} }
@@ -129,16 +121,15 @@ function ns.WhoKnows(query, most)
 		end
 	end
 	table.sort(found, function(a, b) return a.name < b.name end)
-	for position = #found, (most or 100) + 1, -1 do found[position] = nil end
 	return found
 end
 
 -- The next rank of a profession at its ceiling: { name, skill, level, ready } (nil: nothing above).
 function ns.NextRank(profession)
-	local rank = not profession.noRank and NEXT_RANKS[profession.most]
+	local rank = not profession.noRank and U.CRAFT_RANKS[profession.most]
 	if not rank then return nil end
 	local level = Clean(Safe(UnitLevel, "player")) or 0
-	return { name = L[rank.word], skill = rank.skill, level = rank.level, ready = profession.rank >= rank.skill and level >= rank.level }
+	return { name = L[RANK_WORDS[profession.most]], skill = rank.skill, level = rank.level, ready = profession.rank >= rank.skill and level >= rank.level }
 end
 
 -- A recipe anywhere ------------------------------------------------------------------------------------------
@@ -316,7 +307,7 @@ local function Verdict(item)
 		local list = trade.line and ns.Recipes(trade.line)
 		local count = 0
 		for _, recipe in ipairs(list or EMPTY) do
-			if recipe.learned and SKILL_COLORS[ns.Color(recipe, trade.rank) or ""] then
+			if recipe.learned and SKILL_COLORS[ns.Color(recipe, trade.rank, true) or ""] then
 				for _, reagent in ipairs(recipe.reagents) do
 					if reagent.id == item.id then
 						count = count + 1
@@ -332,7 +323,7 @@ end
 
 -- Over a recipe item: who knows it, who could learn it (an option, on).
 function ns.InitTooltip()
-	if W.ItemVerdict then W.ItemVerdict(Verdict, "professions") end
+	W.ItemVerdict(Verdict, "professions")
 	U.OnItemTooltip(function(tooltip, id)
 		if not (id and ns.On() and ns.Settings().recipeTip ~= false) then return false end
 		local spell = SpellOfRecipeItem(id)
@@ -341,13 +332,13 @@ function ns.InitTooltip()
 		local r, g, b = W.Skin.RGB("soft")
 		-- (Wanderer's verdict shown: who can learn it, or that everyone knows it, is said there; only who knows it
 		-- stays here, beside those who can learn it)
-		if W.ItemVerdictShown and W.ItemVerdictShown() then
+		if W.ItemVerdictShown() then
 			if not (who.known[1] and who.learn[1]) then return false end
 			tooltip:AddLine(L.TIP_KNOWN_BY:format(Names(who.known)), r, g, b, true)
 			return true
 		end
 		-- (a block of its own; beside the verdict above, it stays in the verdict's)
-		if (who.known[1] or who.learn[1]) and U.TooltipBlock then U.TooltipBlock(tooltip) end
+		if who.known[1] or who.learn[1] then U.TooltipBlock(tooltip) end
 		if who.known[1] then tooltip:AddLine(L.TIP_KNOWN_BY:format(Names(who.known)), r, g, b, true) end
 		if who.learn[1] then
 			tooltip:AddLine(L.TIP_CAN_LEARN:format(Names(who.learn, function(one)
