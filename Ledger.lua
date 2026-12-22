@@ -20,12 +20,15 @@ local function Account()
 	return WandererProfessionsAccountDB
 end
 
+ns.Account = Account
+
 local function Mine()
 	local mine = U.Sub(Account().characters, W.CharacterKey())
 	U.Sub(mine, "lines")
 	U.Sub(mine, "cooldowns")
 	return mine
 end
+ns.Mine = Mine
 
 function ns.ForgetCharacter(key) Account().characters[key] = nil end
 

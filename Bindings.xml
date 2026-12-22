@@ -2,4 +2,7 @@
 	<Binding name="WANDERERPROFESSIONS_TOGGLE" header="WANDERERPROFESSIONS">
 		WandererProfessions_Toggle()
 	</Binding>
+	<Binding name="WANDERERPROFESSIONS_RARE">
+		WandererProfessions_ToggleRare()
+	</Binding>
 </Bindings>

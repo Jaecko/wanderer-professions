@@ -286,7 +286,9 @@ _G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, G
 	end,
 	-- (what this character can make, for Wanderer Auction's page of where the money is: { id (the item), made, name, trade, reagents,
 	-- can (how many now), open(), shop() })
-	Crafts = function() return Live() and ns.LearnedCrafts() or nil end }
+	Crafts = function() return Live() and ns.LearnedCrafts() or nil end,
+	-- (the merchants' rare stock, opened on an item)
+	OpenRare = function(item) if Live() then ns.OpenRare(item) end end }
 
 -- The setting changed: the maps draw their spots again (Wanderer Maps, when it is there).
 function ns.GatherChanged()

@@ -463,6 +463,7 @@ local function PageButton(key)
 	button.mark:SetPoint("TOPLEFT", -4, -4)
 	button.mark:SetPoint("BOTTOMLEFT", -4, 4)
 	button:SetScript("OnClick", function()
+		if key == "stock" then return ns.ToggleRare() end
 		ns.SetPage(ns.CurrentPage() ~= key and key or nil)
 		Skin.Play("click")
 		ns.Draw()
@@ -472,8 +473,15 @@ local function PageButton(key)
 	return button
 end
 
-local function DrawPageButtons()
+-- The pages of the bench, then the merchants' rare stock (a window of its own).
+local function RailPages()
 	local list = ns.PagesFor(current)
+	list[#list + 1] = "stock"
+	return list
+end
+
+local function DrawPageButtons()
+	local list = RailPages()
 	for _, button in pairs(ui.pageButtons) do button:Hide() end
 	local shown = ns.CurrentPage()
 	local stillThere = false
@@ -494,7 +502,7 @@ end
 local function DrawRail(list)
 	DrawPageButtons()
 	-- (as many professions as fit above the pages: the rows closer, the icons smaller, when there are many)
-	local pages = #ns.PagesFor(current)
+	local pages = #RailPages()
 	local height = U.Clean(U.Safe(window.GetHeight, window)) or Height()
 	local room = height - Top() - ui.margin - pages * PAGE_BUTTON - 8
 	-- (closer still: the ranks go, their tooltips keep them)
@@ -2045,6 +2053,9 @@ local readSoon = U and U.Debounce(0.1, function()
 	end
 end)
 
+-- (his list whole a moment after he opens; each purchase or sale sends one more)
+local visitSoon = U and U.Debounce(0.3, function() if ns.On() then ns.Rare.Visit() end end)
+
 local function OnEvent(_, event, unit, second, spell)
 	-- (always: the game's window must come back even when the addon was switched off meanwhile)
 	if event == "TRADE_SKILL_CLOSE" then return Leave() end
@@ -2056,7 +2067,10 @@ local function OnEvent(_, event, unit, second, spell)
 	if not ns.On() then return end
 	if event == "UNIT_SPELLCAST_START" then return ns.CraftStarted(U.Clean(spell)) end
 	if event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED" then return ns.CraftStopped(U.Clean(spell)) end
-	if event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then return ns.ReadMerchant() end
+	if event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
+		ns.ReadMerchant()
+		return visitSoon()
+	end
 	if event == "TRADE_SKILL_SHOW" then
 		Arrive()
 	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -2070,8 +2084,8 @@ end
 
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
-	-- (built on Wanderer's API 39, the gear sources: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 39 then return W.Print(L.NEEDS_WANDERER) end
+	-- (built on Wanderer's API 41, the window of things to do: an older Wanderer is only asked to update, nothing of it is called)
+	if (W.API or 1) < 41 then return W.Print(L.NEEDS_WANDERER) end
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
 		wanted = function() return ns.On() and Replaces() end,
@@ -2101,6 +2115,10 @@ function ns.Init()
 			o.Under(o.Button(L.TITLE, L.OPEN, L.OPEN_DESC, function()
 				o.CloseSettings()
 				ns.Open()
+			end), enabled, on)
+			o.Under(o.Button(L.RARE_TITLE, L.OPEN, L.RARE_OPEN_DESC, function()
+				o.CloseSettings()
+				ns.OpenRare()
 			end), enabled, on)
 			o.Under(o.Checkbox("professions", "replace", L.REPLACE, L.REPLACE_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "takeKey", L.TAKE_KEY, L.TAKE_KEY_DESC, ns.Changed), enabled, on)
@@ -2136,6 +2154,7 @@ function ns.Init()
 			for _, line in ipairs(ns.TrackingDump()) do W.Print(line) end
 			return
 		end
+		if (text or ""):lower():find("^%s*stock") then return ns.OpenRare() end
 		if (text or ""):lower():find("^%s*dump") then
 			ns.Dump()
 			return W.Print(L.DUMP_DONE)
@@ -2174,6 +2193,7 @@ function ns.Init()
 	ns.InitGuild()
 	ns.InitTracking()
 	ns.InitTooltip()
+	ns.InitRare()
 	W.OnCharacterForgotten(ns.ForgetCharacter)
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",
