@@ -18,13 +18,7 @@ local REDRAWN = { -- the old map's bounds of the maps Forever redrew: { continen
 }
 local EMPTY = {}
 
-local function Read(source)
-	local compile = loadstring or load
-	local made = type(source) == "string" and compile and compile(source)
-	if not made then return nil end
-	local ok, value = pcall(made)
-	return ok and type(value) == "table" and value or nil
-end
+local Read = U and U.ReadSource
 
 local data
 local function Data()
@@ -286,13 +280,14 @@ function ns.GatherTip(name, line, written)
 end
 
 _G.WandererProfessions = { GatherJobs = function() return ns.GatherJobs() end, GatherSpots = function(map) return ns.GatherSpots(map) end,
-	GatherKinds = function() return ns.GatherKinds() end, GatherZone = function(map) return ns.GatherZone(map) end,
+	GatherKinds = function() return Live() and ns.GatherKinds() or {} end, GatherZone = function(map) return ns.GatherZone(map) end,
 	GatherTip = function(name, line, written) return ns.GatherTip(name, line, written) end,
 	-- (spell -> { name = true }: who in the guild said they can make it, this session)
-	GuildAnswers = function() return ns.GuildAnswersAll and ns.GuildAnswersAll() or {} end,
+	GuildAnswers = function() return Live() and ns.GuildAnswersAll and ns.GuildAnswersAll() or {} end,
 	-- (the recipes this character learned, as the game showed them: their spell ids, for Wanderer Guilds's sharing)
 	KnownRecipes = function()
 		local out = {}
+		if not Live() then return out end
 		for _, book in pairs(ns.DB and ns.DB().seen or {}) do
 			for id, row in pairs(type(book) == "table" and book.recipes or {}) do
 				if type(row) == "table" and row.l then out[#out + 1] = id end

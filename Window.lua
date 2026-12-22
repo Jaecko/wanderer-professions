@@ -86,13 +86,8 @@ local function ChatLink(link)
 	return U.ChatInsert(link)
 end
 
--- The game's modified clicks on an item: Shift links it in the chat, Ctrl tries it on; true when done. (An older
--- Wanderer has no Util.ItemClick.)
-local ItemClick = U and rawget(U, "ItemClick") or function(link)
-	if not (link and IsModifiedClick()) then return end
-	if IsShiftKeyDown() and ChatLink(link) then return true end
-	if HandleModifiedItemClick then HandleModifiedItemClick(link) return true end
-end
+-- The game's modified clicks on an item: Shift links it in the chat, Ctrl tries it on; true when done.
+local ItemClick = U and U.ItemClick
 
 local function Quality(item) return item and U.ItemQuality(item) end
 
@@ -2027,7 +2022,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 31 (Skin.Window, the one maker of every window): an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 34 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 37 then return W.Print(L.NEEDS_WANDERER) end
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	if W and W.Skin and W.Skin.PadStandIn then
 		W.Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
