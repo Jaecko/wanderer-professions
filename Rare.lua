@@ -137,10 +137,11 @@ local function Catalog()
 	local shelves = Shelves()
 	for npc, place in pairs(ns.RARE_SELLERS) do places[npc] = place end
 	for npc, met in pairs(Met()) do if not places[npc] and met[1] and met[2] and met[3] then places[npc] = met end end
+	local real = C_Item and C_Item.DoesItemExistByID
 	for item, row in pairs(ns.RARE) do
-		local sellers = {}
+		local sellers = {} -- (none for an item this game says it does not have)
 		for index = 2, #row do if not Gone((shelves[row[index]] or EMPTY)[item]) then sellers[#sellers + 1] = row[index] end end
-		if sellers[1] then catalog[item] = { price = row[1], sellers = sellers } end
+		if sellers[1] and not (real and U.Clean(U.Safe(real, item)) == false) then catalog[item] = { price = row[1], sellers = sellers } end
 	end
 	for npc, shelf in pairs(shelves) do
 		for item, seen in pairs(places[npc] and shelf or EMPTY) do
