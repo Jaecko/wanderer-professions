@@ -674,7 +674,7 @@ end
 function ns.Craft(recipe, count, target)
 	local ui = C_TradeSkillUI
 	if not (ui and ui.CraftRecipe) then return false, L.CRAFT_NO_API end
-	if InCombatLockdown() then return false, L.IN_FIGHT end
+	if InCombatLockdown() then return false, L.NOT_IN_FIGHT end
 	if recipe.line ~= live then return false, L.OPEN_FIRST end
 	local ok, result
 	if ns.IsEnchant(recipe) and ui.CraftEnchant then

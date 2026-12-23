@@ -84,8 +84,8 @@ end
 
 local function Actions(offer)
 	local place, state, learn = offer.place, offer.state, offer.learn
-	local list = { { text = L.GO, tip = L.RARE_GO_DESC, run = function()
-		if not U.Go(place[1], place[2], place[3], (Name(offer))) then W.Print(L.RARE_NO_WAY) end
+	local list = { { text = L.GO_THERE, tip = L.MERCHANT_GO_DESC, run = function()
+		if not U.Go(place[1], place[2], place[3], (Name(offer))) then W.Print(L.NO_WAY_THERE) end
 	end } }
 	if state and state.back and state.back > time() then
 		local key = offer.npc .. ":" .. offer.id

@@ -423,7 +423,7 @@ function ns.DrawBook(parent, left, top, right, bottom, shown)
 	local signature = Signature(entries)
 	if InCombatLockdown() then
 		-- (a fight: nothing moves, nothing is set; what changed is drawn as it ends)
-		if not drawn then page.empty:SetText(L.IN_FIGHT) page.empty:Show() end
+		if not drawn then page.empty:SetText(L.NOT_IN_FIGHT) page.empty:Show() end
 		if signature ~= drawn then U.AfterFight("professionsBook", function() ns.Changed() end) end
 		return
 	end

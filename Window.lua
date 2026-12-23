@@ -401,7 +401,7 @@ local function PickProfession(line, asked)
 				ns.Draw()
 			end)
 		elseif asked and InCombatLockdown() then
-			W.Print(L.IN_FIGHT)
+			W.Print(L.NOT_IN_FIGHT)
 		end
 	end
 	ns.Draw()
@@ -413,7 +413,7 @@ ns.PickProfession = PickProfession
 local function AskForget(known)
 	local text = L.FORGET_ASK:format(known.name) .. "\n\n" .. Skin.Colorize(L.FORGET_LOST:format(known.rank or 0), "bad")
 	Skin.Ask(text, function()
-		if not ns.Forget(known.line) then W.Print(InCombatLockdown() and L.IN_FIGHT or L.FORGET_REFUSED) end
+		if not ns.Forget(known.line) then W.Print(InCombatLockdown() and L.NOT_IN_FIGHT or L.FORGET_REFUSED) end
 	end)
 end
 
@@ -1367,7 +1367,7 @@ local function BuildHero(stage)
 	ui.peopleTip:EnableMouse(true)
 	ui.peopleTip.padTip = true
 	Skin.Tooltip(ui.peopleTip, function(self) return self.words end)
-	ui.go = Skin.SmallButton(hero, L.GO, function()
+	ui.go = Skin.SmallButton(hero, L.GO_THERE, function()
 		local recipe = Selected()
 		if not (recipe and HasPlace(recipe)) then return end
 		local place = BestPlace(recipe)
@@ -2094,7 +2094,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 41, the window of things to do: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 41 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 43 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
 		wanted = function() return ns.On() and Replaces() end,

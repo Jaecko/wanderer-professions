@@ -34,7 +34,7 @@ local function Toggle(key)
 end
 
 local function ReachesPlace(place, title, words)
-	return { label = L.GO, tip = L.GO_DESC, run = function() ns.GoThere(place.map, place.x, place.y, title, words) end }
+	return { label = L.GO_THERE, tip = L.GO_DESC, run = function() ns.GoThere(place.map, place.x, place.y, title, words) end }
 end
 
 local function FactionFits(row)
@@ -61,7 +61,7 @@ local function Reputation(favor)
 	local factions = (ns.PROF_FAVOR or EMPTY).factions or EMPTY
 	local name, standing = U.Faction(factions[(UnitFactionGroup("player") or ""):sub(1, 1)] or favor.rep[1])
 	local word = _G["FACTION_STANDING_LABEL" .. favor.rep[2]] or ""
-	return L.FAVOR_REPUTATION:format(word, name or "?"), (standing or 0) >= favor.rep[2]
+	return L.STANDING_WITH:format(word, name or "?"), (standing or 0) >= favor.rep[2]
 end
 
 local function Bound(item)
@@ -148,7 +148,7 @@ local function PeopleView()
 	else
 		for _, who in ipairs(W.Characters()) do rows[#rows + 1] = PeopleRow(who) end
 	end
-	return { title = L.PAGE_PEOPLE, sub = L.PEOPLE_SUB, search = true, rows = rows, empty = L.PEOPLE_EMPTY }
+	return { title = L.PAGE_PEOPLE, sub = L.PEOPLE_SUB, search = true, rows = rows, empty = L.NOTHING_FOUND }
 end
 
 -- Camp objects -----------------------------------------------------------------------------------------------
@@ -366,7 +366,7 @@ local function Build(parent)
 	w.bar = Skin.ProgressLine(w.frame, 4)
 	w.bar:SetPoint("TOPLEFT", w.sub2, "BOTTOMLEFT", 0, -4)
 	w.bar:SetWidth(300)
-	w.go = Skin.SmallButton(w.frame, L.GO, function(self) if self.run then self.run() end end, L.GO_DESC)
+	w.go = Skin.SmallButton(w.frame, L.GO_THERE, function(self) if self.run then self.run() end end, L.GO_DESC)
 	w.go:SetPoint("TOPRIGHT", 0, 0)
 	w.search = Skin.CreateInput(w.frame, nil, 40, { hint = L.PEOPLE_SEARCH, onChange = function(input, typed)
 		if not typed then return end
