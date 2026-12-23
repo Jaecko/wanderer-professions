@@ -1935,7 +1935,7 @@ end
 
 local function Create()
 	local shorter = TOP - Top() -- (the game look: its heading in the bar, the window as much less tall)
-	Skin.Window({ name = "WandererProfessionsWindow", title = L.TITLE, settings = "ext:professions", help = L.HELP_TIP,
+	Skin.Window({ name = "WandererProfessionsWindow", title = L.TITLE, settings = { "ext:professions", "PROFESSIONS_GUILD", "PROFESSIONS_GATHERAHEAD", "PROFESSIONS_TRACKSWAP" }, help = L.HELP_TIP,
 		point = { "CENTER", UIParent, "CENTER", 0, 30 }, save = "professionsPos", key = "professions",
 		width = WIDTH, height = Height(), minWidth = WIDTH_LEAST,
 		minHeight = HEIGHT_LEAST - shorter, maxWidth = WIDTH_MOST, maxHeight = HEIGHT_MOST - shorter,
@@ -2069,7 +2069,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 41, the window of things to do: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 44 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
+	if (W.API or 1) < 45 then return W.Print(L.NEEDS_WANDERER) end -- (45: the windows' own settings from their cog)
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
 		wanted = function() return ns.On() and Replaces() end,
