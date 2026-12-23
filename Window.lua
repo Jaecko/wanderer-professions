@@ -33,7 +33,7 @@ local MAX_SUGGEST = 3 -- (the crafts that help now, on one line: as many as the 
 local TREE_ROW = 21
 local TREE_LEAST = 12 -- (a deep tree: its rows drawn closer, down to this height; more rows than that fit go by pages)
 local HIGHEST_SKILL = 300
-local PAGE_BUTTON = 46
+local PAGE_BUTTON, PAGE_BUTTON_LEAST = 46, 34
 local READ_MOST = 5 -- seconds a profession just opened may take to give its recipes
 local MAX_AMOUNT = 999 -- (what the amount's box holds)
 local SKILL_COLORS = ns.SKILL_COLORS
@@ -463,7 +463,7 @@ local function PageButton(key)
 	button.mark:SetPoint("TOPLEFT", -4, -4)
 	button.mark:SetPoint("BOTTOMLEFT", -4, 4)
 	button:SetScript("OnClick", function()
-		if key == "stock" then return ns.ToggleRare() end
+		if key == "stock" then return ns.ToggleRare() elseif key == "fish" then return ns.ToggleFish() end
 		ns.SetPage(ns.CurrentPage() ~= key and key or nil)
 		Skin.Play("click")
 		ns.Draw()
@@ -473,15 +473,25 @@ local function PageButton(key)
 	return button
 end
 
--- The pages of the bench, then the merchants' rare stock (a window of its own).
+-- The pages of the bench, then the merchants' rare stock and the fishing book (windows of their own).
 local function RailPages()
 	local list = ns.PagesFor(current)
 	list[#list + 1] = "stock"
+	list[#list + 1] = "fish"
 	return list
 end
 
-local function DrawPageButtons()
-	local list = RailPages()
+-- How the rail is shared between your professions and the pages under them: { the pages, a page's step, a profession's step }. The pages
+-- come closer first, then the professions, whose ranks need the room more.
+local function RailSteps(count)
+	local pages = RailPages()
+	local rows = math.max(1, math.min(count, MAX_PROFESSIONS))
+	local room = (U.Clean(U.Safe(window.GetHeight, window)) or Height()) - Top() - ui.margin - 8
+	local step = math.max(PAGE_BUTTON_LEAST, math.min(PAGE_BUTTON, math.floor((room - rows * RAIL_ROW) / #pages)))
+	return pages, step, math.max(26, math.min(RAIL_ROW, math.floor((room - #pages * step) / rows)))
+end
+
+local function DrawPageButtons(list, step)
 	for _, button in pairs(ui.pageButtons) do button:Hide() end
 	local shown = ns.CurrentPage()
 	local stillThere = false
@@ -490,7 +500,10 @@ local function DrawPageButtons()
 		local here = key == shown
 		if here then stillThere = true end
 		button:ClearAllPoints()
-		button:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", ui.margin, ui.margin + (#list - index) * PAGE_BUTTON)
+		button:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", ui.margin, ui.margin + (#list - index) * step)
+		button:SetHeight(step - 4)
+		button.icon:SetSize(step - 10, step - 10)
+		button.icon.ring:SetSize(step - 7, step - 7)
 		button.icon:SetDesaturated(not here)
 		button:SetAlpha(here and 1 or 0.7)
 		button.mark:SetShown(here)
@@ -500,14 +513,10 @@ local function DrawPageButtons()
 end
 
 local function DrawRail(list)
-	DrawPageButtons()
-	-- (as many professions as fit above the pages: the rows closer, the icons smaller, when there are many)
-	local pages = #RailPages()
-	local height = U.Clean(U.Safe(window.GetHeight, window)) or Height()
-	local room = height - Top() - ui.margin - pages * PAGE_BUTTON - 8
+	local pages, step, row = RailSteps(#list)
+	DrawPageButtons(pages, step)
 	-- (closer still: the ranks go, their tooltips keep them)
-	local row = math.max(26, math.min(RAIL_ROW, math.floor(room / math.max(1, math.min(#list, MAX_PROFESSIONS)))))
-	local ranks = row >= 36
+	local ranks = row >= 42
 	local icon = ranks and math.max(22, math.min(40, row - 22)) or row - 6
 	for index = 1, MAX_PROFESSIONS do
 		local known = list[index]
@@ -2120,6 +2129,10 @@ function ns.Init()
 				o.CloseSettings()
 				ns.OpenRare()
 			end), enabled, on)
+			o.Under(o.Button(L.FISH_TITLE, L.OPEN, L.FISH_OPEN_DESC, function()
+				o.CloseSettings()
+				ns.OpenFish()
+			end), enabled, on)
 			o.Under(o.Checkbox("professions", "replace", L.REPLACE, L.REPLACE_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "takeKey", L.TAKE_KEY, L.TAKE_KEY_DESC, ns.Changed), enabled, on)
 			o.Under(o.Checkbox("professions", "guild", L.GUILD, L.GUILD_DESC, ns.Changed), enabled, on)
@@ -2155,6 +2168,7 @@ function ns.Init()
 			return
 		end
 		if (text or ""):lower():find("^%s*stock") then return ns.OpenRare() end
+		if (text or ""):lower():find("^%s*fish") then return ns.OpenFish() end
 		if (text or ""):lower():find("^%s*dump") then
 			ns.Dump()
 			return W.Print(L.DUMP_DONE)
@@ -2194,6 +2208,7 @@ function ns.Init()
 	ns.InitTracking()
 	ns.InitTooltip()
 	ns.InitRare()
+	ns.InitFish()
 	W.OnCharacterForgotten(ns.ForgetCharacter)
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED",

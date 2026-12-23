@@ -17,7 +17,7 @@ local ACTION_RIGHT, NOTE_LEFT = 6, 4 + 36 + 9 -- (a row's button from the row's 
 local EMPTY = {}
 local ICONS = { book = "Interface\\Icons\\INV_Misc_Book_09", favor = "Interface\\Icons\\INV_Misc_Coin_02", people = "Interface\\Icons\\INV_Misc_GroupLooking",
 	camp = "Interface\\Icons\\Spell_Fire_Fire", writs = "Interface\\Icons\\INV_Scroll_03", specs = "Interface\\Icons\\INV_Misc_Book_11",
-	stock = "Interface\\Icons\\INV_Crate_01" } -- (stock: a window of its own, RarePage.lua)
+	stock = "Interface\\Icons\\INV_Crate_01", fish = "Interface\\Icons\\Trade_Fishing" } -- (stock, fish: windows of their own, RarePage.lua, FishPage.lua)
 ns.PAGE_ICONS = ICONS
 
 local page, widgets

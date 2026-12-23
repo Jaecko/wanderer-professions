@@ -5,4 +5,7 @@
 	<Binding name="WANDERERPROFESSIONS_RARE">
 		WandererProfessions_ToggleRare()
 	</Binding>
+	<Binding name="WANDERERPROFESSIONS_FISH">
+		WandererProfessions_ToggleFish()
+	</Binding>
 </Bindings>

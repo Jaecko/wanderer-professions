@@ -12,19 +12,16 @@ local Rare = ns.Rare
 
 local EMPTY = {}
 local EVERY = 30 -- (seconds: the times written follow the clock)
-local LOADS = 20 -- (redraws spent waiting for names, a quarter of a second each)
 local BOUND = 1
 local TITLES = { learn = L.RARE_LEARN, sell = L.RARE_SELL, empty = L.RARE_EMPTY, all = L.RARE_ALL }
 local ABOUT = { learn = L.RARE_LEARN_DESC, sell = L.RARE_SELL_DESC, empty = L.RARE_EMPTY_DESC, all = L.RARE_ALL_DESC }
 local NONE = { learn = L.RARE_LEARN_NONE, sell = L.RARE_SELL_NONE, empty = L.RARE_EMPTY_NONE, all = L.RARE_NOT_FOUND }
 
 local page, found, ticker
-local query, folded, loads = "", "", 0
-
-local redraw = U and U.Debounce(0.25, function() if page then page:Draw() end end)
 
 local function Zone(offer) return U.MapName(offer.place[1], offer.place[2], offer.place[3]) or "?" end
-local function Name(offer) return (U.ItemLabel(offer.id, redraw)) end
+local search = W and U.Debounce and ns.CardSearch(function() return page end, L.RARE_SEARCH, function(offer) return { offer.name or "", Zone(offer) } end)
+local function Name(offer) return (U.ItemLabel(offer.id, search.redraw)) end
 
 -- The reminder: at the moment the shelf is full again, a notice; a click opens the window on it. This character's own.
 Rare.reminders = U and U.Reminders and U.Reminders({
@@ -106,21 +103,6 @@ end
 
 -- Drawn -----------------------------------------------------------------------------------------------------------------------
 
--- The offers whose item, merchant or zone holds the words searched; how many names the game has not given yet.
-local function Search(list)
-	if folded == "" then return list, 0 end
-	local kept, unknown = {}, 0
-	for _, offer in ipairs(list) do
-		local name = U.ItemName(offer.id)
-		if not name then
-			unknown = unknown + 1
-			name = Name(offer) -- (asked: drawn again once it is there)
-		end
-		if U.Matches(name, folded, true) or U.Matches(offer.name, folded, true) or U.Matches(Zone(offer), folded, true) then kept[#kept + 1] = offer end
-	end
-	return kept, unknown
-end
-
 local function Tiles()
 	local auction = Rare.Auction()
 	local learn, sell, empty = #found.learn, found.sell, found.empty
@@ -148,30 +130,12 @@ local function Read()
 	found = found or Rare.Gather()
 	local kind = Chosen()
 	page.kind = kind
-	local list, unknown = Search(found[kind] or EMPTY)
-	-- (nothing yet, and names still on their way: a moment more)
-	local ready = list[1] ~= nil or unknown == 0 or loads >= LOADS
-	if not ready then
-		loads = loads + 1
-		redraw()
-	end
+	local list, ready = search:Keep(found[kind] or EMPTY)
 	for _, offer in ipairs(list) do offer.actions = Actions end
 	local auction = Rare.Auction()
-	local none = kind == "sell" and (not auction and L.RARE_WITH:format("Wanderer Auction") or not auction.HasPrices() and L.RARE_NO_PRICES) or folded ~= "" and L.RARE_NOT_FOUND or NONE[kind]
+	local none = kind == "sell" and (not auction and L.RARE_WITH:format("Wanderer Auction") or not auction.HasPrices() and L.RARE_NO_PRICES) or search.active() and L.RARE_NOT_FOUND or NONE[kind]
 	return { ready = ready, chosen = kind, offers = list, none = none, tiles = Tiles(),
 		sub = found.visits > 0 and U.Plural(found.visits, L.RARE_VISIT_ONE, L.RARE_VISITS) or L.RARE_NO_VISIT }
-end
-
-local function Tool(panel)
-	local search = Skin.CreateInput(panel, nil, 40, { hint = L.RARE_SEARCH, onChange = function(self)
-		local typed = (self:GetText() or ""):match("^%s*(.-)%s*$")
-		if typed == query then return end
-		query, folded, loads = typed, U.Fold(typed), 0
-		page:Reset()
-		page:Draw()
-	end })
-	search:SetWidth(210)
-	return search
 end
 
 local gatherSoon = U and U.Debounce(0.3, function()
@@ -184,7 +148,8 @@ end)
 function ns.OpenRare(item)
 	if not ns.On() then return ns.SayOff() end
 	if not page then
-		page = Skin.OffersWindow({ kinds = Rare.KINDS, titles = TITLES, about = ABOUT, loading = L.RARE_LOADING, read = Read, tool = Tool,
+		page = Skin.OffersWindow({ kinds = Rare.KINDS, titles = TITLES, about = ABOUT, loading = L.RARE_LOADING, read = Read,
+			tool = function(panel) return search:Tool(panel) end,
 			cards = { words = Words, more = L.RARE_MORE }, choose = function(kind) ns.Mine().rareKind = kind end,
 			onShow = function()
 				found = nil

@@ -23,3 +23,10 @@ The merchants' rare stock (RareData.lua) is generated from:
 - The CMaNGOS classic database, https://github.com/cmangos/classic-db (GNU GPL v3): how many each merchant has, how long one takes to
   come back, and the merchants nobody recorded.
 - pfQuest by Shagu, https://github.com/shagu/pfQuest (MIT licence): their side and their zone.
+
+The fishing book (FishData.lua) is generated from:
+
+- The CMaNGOS classic database, https://github.com/cmangos/classic-db (GNU GPL v3): what bites in each water, how often, the skill it
+  asks, and where the schools come up.
+- pfQuest by Shagu, https://github.com/shagu/pfQuest (MIT licence): the zone of these schools.
+- The tables of the WoW Forever game client: which fish, areas and maps exist.
