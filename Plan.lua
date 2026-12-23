@@ -260,7 +260,7 @@ local function Build(self)
 	-- The target, less or more (a button each: no box to write in, the controller reaches them).
 	local previous, first
 	for _, delta in ipairs({ -TARGET_STEPS[2], -TARGET_STEPS[1], TARGET_STEPS[1], TARGET_STEPS[2] }) do
-		local button = Skin.SmallButton(self, (delta > 0 and "+" or "-") .. math.abs(delta), function() Step(delta) end, L.PLAN_TARGET_DESC, 18)
+		local button = Skin.SmallButton(self, (delta > 0 and "+" or "-") .. math.abs(delta), function() Step(delta) end, L.PLAN_TARGET_DESC)
 		if previous then button:SetPoint("LEFT", previous, "RIGHT", 4, 0) else button:SetPoint("TOPLEFT", self.range, "BOTTOMLEFT", 0, -8) first = button end
 		previous = button
 	end
@@ -291,7 +291,6 @@ local function Build(self)
 		end)
 	end)
 	self.shop = Skin.Button(self, L.TO_SHOPPING, ToShopping, "main", 220)
-	self.shop:SetHeight(26)
 	self.shop:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -margin, margin)
 	Skin.Tooltip(self.shop, L.PLAN_SHOP_DESC, "ANCHOR_TOP")
 end
@@ -300,8 +299,8 @@ end
 local function Layout(self, width, height)
 	local margin = self.margin
 	self.summary:SetWidth(width - margin * 2)
-	local top = self.bodyTop + U.Measure(self.range, "GetStringHeight", 18) + 8 + 18 + 8 + U.Measure(self.summary, "GetStringHeight", 12) + 10
-	list:Resize(width - margin * 2, math.max(60, height - top - margin - (self.shop:IsShown() and 26 + 8 or 0)))
+	local top = self.bodyTop + U.Measure(self.range, "GetStringHeight", 18) + 8 + Skin.BUTTON.small + 8 + U.Measure(self.summary, "GetStringHeight", 12) + 10
+	list:Resize(width - margin * 2, math.max(60, height - top - margin - (self.shop:IsShown() and Skin.BUTTON.main + 8 or 0)))
 end
 
 local function Refresh() Recalc() end

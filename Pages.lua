@@ -9,8 +9,8 @@ local W = Wanderer
 local U = W and W.Util
 local Skin = W and W.Skin
 
--- (the kit's rich row: as many as the page holds; read as it is, before Wanderer's version is checked)
-local ROW_HEIGHT = (Skin and rawget(Skin, "ROW") or { rich = 54 }).rich
+-- (the kit's rich row: as many as the page holds)
+local ROW_HEIGHT = Skin.ROW.rich
 local LIST_TOP = 72
 local MOST_GAINS = 10 -- (the recipes named in a specialization's tooltip; the others counted)
 local ACTION_RIGHT, NOTE_LEFT = 6, 4 + 36 + 9 -- (a row's button from the row's edge; its words after its icon)
@@ -273,12 +273,6 @@ local function NewRow(parent)
 	local row = CreateFrame("Button", nil, parent)
 	row:SetHeight(ROW_HEIGHT - 3)
 	row:RegisterForClicks("LeftButtonUp")
-	row.ground = row:CreateTexture(nil, "BACKGROUND")
-	row.ground:SetAllPoints()
-	-- (the game look: no ground of Wanderer's, the game's own hover picture under the mouse)
-	local game = Skin.GameWindows()
-	local rest = game and 0 or 0.03
-	row.ground:SetColorTexture(1, 1, 1, rest)
 	row.icon = Skin.Icon(row, 36)
 	row.icon:SetPoint("LEFT", 4, 0)
 	row.title = Skin.Text(row, "GameTooltipText", "text")
@@ -295,18 +289,16 @@ local function NewRow(parent)
 	row.action = Skin.SmallButton(row, "", function(self) if self.run then self.run() end end, function() return row.action.tip or "" end)
 	row.action:SetPoint("RIGHT", -ACTION_RIGHT, 0)
 	row:SetScript("OnEnter", function(self)
-		-- (the kit's hover tint)
-		if game then Skin.HoverTint(self.ground) else self.ground:SetColorTexture(1, 1, 1, 0.03 + Skin.HOVER) end
 		-- (an item's row: the item itself, and under it the names its line had to cut; else what the row has to say)
 		local data = self.data
 		if not data then return end
 		Skin.ShowGameTip(self, data.item, "ANCHOR_RIGHT", (data.item and self.cut and { { data.tip[2], Skin.RGB("soft") } }) or (not data.item and data.tip) or nil)
 	end)
 	row:SetScript("OnLeave", function(self)
-		self.ground:SetColorTexture(1, 1, 1, rest)
 		Skin.HideTip(self)
 	end)
 	row:SetScript("OnClick", function(self) if self.data and self.data.onClick then self.data.onClick() end end)
+	Skin.ChoiceCard(row)
 	return row
 end
 
@@ -378,22 +370,13 @@ local function Build(parent)
 	w.list = CreateFrame("Frame", nil, w.frame)
 	w.list:SetPoint("TOPLEFT", 0, -LIST_TOP)
 	w.list:SetPoint("BOTTOMRIGHT", -Skin.SCROLL_WIDTH - 2, 0)
-	w.list:EnableMouseWheel(true)
-	w.list:SetScript("OnMouseWheel", function(_, delta)
-		offset = offset - delta * 2
+	w.scroll = Skin.RowScroller(w.list, function(value)
+		offset = value
 		ns.Draw()
-		Skin.RefreshHover(w.list)
-	end)
-	w.scroll = Skin.ScrollBar(w.frame, function(value)
-		offset = math.floor(value + 0.5)
-		ns.Draw()
-	end)
+	end, { parent = w.frame, step = 2 })
 	w.scroll:SetPoint("TOPLEFT", w.list, "TOPRIGHT", 2, 0)
 	w.scroll:SetPoint("BOTTOMLEFT", w.list, "BOTTOMRIGHT", 2, 0)
-	w.empty = Skin.Text(w.list, "GameTooltipText", "muted")
-	w.empty:SetPoint("TOP", 0, -40)
-	w.empty:SetWidth(520)
-	w.empty:SetJustifyH("CENTER")
+	w.empty = Skin.Empty(w.list)
 	return w
 end
 

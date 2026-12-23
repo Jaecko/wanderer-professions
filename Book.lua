@@ -222,12 +222,6 @@ local function NewRow(number)
 	local row = CreateFrame("Button", nil, frame)
 	row:SetHeight(ROW_HEIGHT)
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	row.ground = row:CreateTexture(nil, "BACKGROUND")
-	row.ground:SetAllPoints()
-	-- (the game look: no ground of Wanderer's, the game's own hover picture under the mouse)
-	local game = Skin.GameWindows()
-	local rest = game and 0 or 0.03
-	row.ground:SetColorTexture(1, 1, 1, rest)
 	row.icon = Skin.RoundPortrait(row, 36)
 	row.icon:SetPoint("LEFT", 10, 0)
 	row.name = Skin.Text(row, "GameTooltipText", "gold")
@@ -250,11 +244,9 @@ local function NewRow(number)
 		if not (row.entry and ns.CanForget(row.entry.known)) then self:Hide() end
 	end)
 	row:SetScript("OnEnter", function(self)
-		if game then Skin.HoverTint(self.ground) else self.ground:SetColorTexture(1, 1, 1, 0.03 + Skin.HOVER) end
 		Skin.ShowHelp(self, RowWords, "ANCHOR_RIGHT", self.entry and self.entry.known.name)
 	end)
 	row:SetScript("OnLeave", function(self)
-		self.ground:SetColorTexture(1, 1, 1, rest)
 		Skin.HideHelp(self)
 	end)
 	row:SetScript("OnClick", function(self, mouse)
@@ -266,6 +258,7 @@ local function NewRow(number)
 			ns.PickProfession(known.line)
 		end
 	end)
+	Skin.ChoiceCard(row)
 	row.number = number
 	return row
 end
@@ -279,9 +272,11 @@ local function Build(parent)
 	made.sub = Skin.Text(frame, "GameTooltipText", "soft")
 	made.sub:SetPoint("TOPLEFT", made.title, "BOTTOMLEFT", 0, -4)
 	made.sub:SetJustifyH("LEFT")
-	made.empty = Skin.Text(frame, "GameTooltipText", "muted")
-	made.empty:SetPoint("TOP", 0, -TOP - 60)
-	made.empty:SetJustifyH("CENTER")
+	-- (under the page's title and line)
+	made.empty = Skin.Empty(frame)
+	made.empty:ClearAllPoints()
+	made.empty:SetPoint("TOPLEFT", 20, -TOP - Skin.EMPTY_TOP)
+	made.empty:SetPoint("TOPRIGHT", -20, -TOP - Skin.EMPTY_TOP)
 	return made
 end
 
@@ -289,7 +284,6 @@ end
 local function SizeWords()
 	if not page then return end
 	page.sub:SetWidth(math.max(300, math.min(900, pageWidth - 198)))
-	page.empty:SetWidth(math.max(200, math.min(520, pageWidth - 40)))
 end
 
 -- The workbench's size changed: the rows are laid out again (the next drawing, out of a fight).

@@ -181,6 +181,7 @@ function ns.ToggleRare() if page and page.window:IsShown() then page:Close() els
 function ns.RareShown() return page ~= nil and page.window:IsShown() or false end -- (tests)
 
 function ns.InitRare()
+	W.AddMerchants(ns.RARE, ns.RARE_SELLERS)
 	ns.OnChanged(function()
 		if page and not ns.On() then page:Close() end
 		gatherSoon()

@@ -133,15 +133,15 @@ end
 local places -- merchant -> his place (the list's, else where you met him)
 local function Catalog()
 	if catalog then return catalog end
-	catalog, places = {}, {}
 	local shelves = Shelves()
-	for npc, place in pairs(ns.RARE_SELLERS) do places[npc] = place end
+	local goods, known = W.MerchantGoods()
+	catalog, places = {}, setmetatable({}, { __index = known })
 	for npc, met in pairs(Met()) do if not places[npc] and met[1] and met[2] and met[3] then places[npc] = met end end
 	local real = C_Item and C_Item.DoesItemExistByID
 	for item, row in pairs(ns.RARE) do
 		local sellers = {} -- (none for an item this game says it does not have)
 		for index = 2, #row do if not Gone((shelves[row[index]] or EMPTY)[item]) then sellers[#sellers + 1] = row[index] end end
-		if sellers[1] and not (real and U.Clean(U.Safe(real, item)) == false) then catalog[item] = { price = row[1], sellers = sellers } end
+		if sellers[1] and not (real and U.Clean(U.Safe(real, item)) == false) then catalog[item] = { price = goods[item][1], sellers = sellers } end
 	end
 	for npc, shelf in pairs(shelves) do
 		for item, seen in pairs(places[npc] and shelf or EMPTY) do
@@ -172,7 +172,7 @@ end
 
 local function Offer(item, npc, place, far, price)
 	local seen = (Shelves()[npc] or EMPTY)[item]
-	return { id = item, npc = npc, place = place, far = far or 0, name = (Met()[npc] or EMPTY).name, price = seen and seen.price or price,
+	return { id = item, npc = npc, place = place, far = far or 0, name = (Met()[npc] or EMPTY).name or W.CreatureName(npc), price = seen and seen.price or price,
 		state = Rare.State(item, npc) }
 end
 
@@ -250,7 +250,7 @@ function Rare.Gather()
 			met = met or now - (seen.at or 0) <= RECENT
 			local state = places[npc] and Rare.State(item, npc)
 			if state and not state.full and now - (state.back or state.at) < DAY then
-				local offer = Offer(item, npc, places[npc], 0, (ns.RARE[item] or EMPTY)[1] or 0)
+				local offer = Offer(item, npc, places[npc], 0, ((W.MerchantGoods())[item] or EMPTY)[1] or 0)
 				offer.learn = Learners(item)
 				found.empty[#found.empty + 1] = offer
 			end

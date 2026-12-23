@@ -742,9 +742,6 @@ local function NewCard(index)
 	local card = CreateFrame("Button", nil, ui.stage)
 	PlaceCard(card, index)
 	card:RegisterForClicks("LeftButtonUp")
-	card.ground = card:CreateTexture(nil, "BACKGROUND")
-	card.ground:SetAllPoints()
-	card.ground:SetColorTexture(1, 1, 1, 0.035)
 	card.icon = Skin.Icon(card, 34)
 	card.icon:SetPoint("LEFT", 3, 0)
 	card.icon:EnableMouse(false)
@@ -767,6 +764,7 @@ local function NewCard(index)
 			ns.GoToRecipe(self.maker.line, self.maker.id)
 		end
 	end)
+	Skin.ChoiceCard(card)
 	ui.cards[index] = card
 	return card
 end
@@ -999,7 +997,7 @@ local function DrawSuggestions(recipe)
 			card.note:SetText(cost and state .. U.SEPARATOR .. cost or state)
 			if cost and U.Measure(card.note, "GetStringWidth", 100) > card:GetWidth() - 34 - 4 - 7 - 4 then card.note:SetText(state) end
 			local isShown = found.recipe.id == (recipe and recipe.id)
-			if isShown then Skin.ChosenTint(card.ground) else card.ground:SetColorTexture(Skin.RGB("gold", 0.03)) end
+			card:Choose(isShown)
 		end
 	end
 end
@@ -1259,24 +1257,14 @@ local function BuildList()
 	local rows = CreateFrame("Frame", nil, window)
 	rows:SetPoint("TOPLEFT", window, "TOPLEFT", left, -Top() - LIST_TOP)
 	rows:SetSize(LIST_WIDTH - Skin.SCROLL_WIDTH, HEIGHT - TOP - LIST_TOP - ui.margin)
-	rows:EnableMouseWheel(true)
-	rows:SetScript("OnMouseWheel", function(_, delta)
-		offset = offset - delta * 2
-		ns.Draw()
-		Skin.RefreshHover(rows)
-	end)
 	ui.rows = rows
-	ui.scroll = Skin.ScrollBar(window, function(value)
-		offset = math.floor(value + 0.5)
+	ui.scroll = Skin.RowScroller(rows, function(value)
+		offset = value
 		ns.Draw()
-	end)
+	end, { parent = window })
 	ui.scroll:SetPoint("TOPLEFT", rows, "TOPRIGHT", 2, 0)
 	ui.scroll:SetPoint("BOTTOMLEFT", rows, "BOTTOMRIGHT", 2, 0)
-	ui.nothing = Skin.Text(rows, "GameTooltipText", "muted")
-	ui.nothing:SetPoint("TOP", 0, -30)
-	ui.nothing:SetWidth(LIST_WIDTH - 40)
-	ui.nothing:SetJustifyH("CENTER")
-	ui.nothing:SetText(L.NOTHING_FOUND)
+	ui.nothing = Skin.Empty(rows, L.NOTHING_FOUND)
 	ui.listParts = { search, can, grid, rows, ui.scroll, whatIf, slider }
 end
 
@@ -1285,22 +1273,11 @@ local function BuildHero(stage)
 	ui.hero = hero
 	hero:SetPoint("TOPLEFT")
 	hero:SetSize(ui.stageWidth, HERO_HEIGHT)
-	local ground = hero:CreateTexture(nil, "BACKGROUND")
-	ground:SetAllPoints()
-	ground:SetColorTexture(1, 1, 1, 0.03)
-	local edges = Skin.Edges(hero, GOLD[1], GOLD[2], GOLD[3], 0.14)
-	-- (the game look: the game's sunken area under it, InsetFrameTemplate, in place of Wanderer's ground and edge;
-	-- held on the stage just under the piece, so it never covers what the piece shows)
-	if GameLook() and Skin.Game("InsetFrameTemplate") then
-		local ok, inset = pcall(CreateFrame, "Frame", nil, stage, "InsetFrameTemplate")
-		if ok and type(inset) == "table" then
-			inset:SetAllPoints(hero)
-			inset:SetFrameLevel(stage:GetFrameLevel() + 1)
-			hero:SetFrameLevel(stage:GetFrameLevel() + 3)
-			ground:SetColorTexture(1, 1, 1, 0)
-			edges.Color(1, 1, 1, 0)
-		end
-	end
+	-- (the kit's panel, held on the stage just under the piece, so it never covers what the piece shows)
+	local panel = Skin.Panel(stage)
+	panel:SetAllPoints(hero)
+	panel:SetFrameLevel(stage:GetFrameLevel() + 1)
+	hero:SetFrameLevel(stage:GetFrameLevel() + 3)
 	-- (the profession's emblem, large and faint, behind the piece)
 	ui.art = hero:CreateTexture(nil, "BORDER")
 	ui.art:SetPoint("TOPRIGHT", -4, -4)
@@ -1372,7 +1349,7 @@ local function BuildHero(stage)
 		if not (recipe and HasPlace(recipe)) then return end
 		local place = BestPlace(recipe)
 		ns.GoThere(place[1], place[2], place[3], recipe.name, SourceWords(recipe))
-	end, L.GO_DESC, 20)
+	end, L.GO_DESC)
 	ui.go:SetPoint("BOTTOMRIGHT", hero, "BOTTOMRIGHT", -136, 14)
 	-- (a piece that is worn: on you, beside its icon)
 	local model = Skin.Model3D(hero, { dress = true })
@@ -1424,8 +1401,8 @@ local OpenPicker
 local function BuildPicker(self)
 	Skin.Closable(self)
 	self.squares = {}
-	self.worn = Skin.Caps(self, L.ENCHANT_WORN, "label")
-	self.bags = Skin.Caps(self, L.ENCHANT_BAGS, "label")
+	self.worn = Skin.Caps(self, L.ENCHANT_WORN)
+	self.bags = Skin.Caps(self, L.ENCHANT_BAGS)
 	-- (the bags or what you wear changed while it is open: drawn again a moment later, closed when nothing can
 	-- take the enchant any more; heard only while it is open. A chosen item gone is let go at the next draw.)
 	local heard = CreateFrame("Frame")
@@ -1493,7 +1470,7 @@ end
 
 function OpenPicker(owner, recipe, list)
 	if not picker then
-		picker = Skin.Window({ name = "WandererProfessionsTargets", kind = "dialog", title = L.ENCHANT_TARGET_PICK, margin = 4,
+		picker = Skin.Window({ name = "WandererProfessionsTargets", kind = "dialog", title = L.ENCHANT_TARGET_PICK,
 			Build = BuildPicker, Layout = LayoutPicker })
 	end
 	picker.owner, picker.recipe, picker.chosenFor = owner, recipe.id, recipe
@@ -1651,8 +1628,6 @@ local function SuggestionCard(stage, index, y, width)
 	local card = CreateFrame("Button", nil, stage)
 	card:SetSize(width, 42)
 	card:SetPoint("TOPLEFT", stage, "TOPLEFT", (index - 1) * (width + 8), y)
-	card.ground = card:CreateTexture(nil, "BACKGROUND")
-	card.ground:SetAllPoints()
 	card.icon = Skin.Icon(card, 34)
 	card.icon:SetPoint("LEFT", 4, 0)
 	card.icon:EnableMouse(false)
@@ -1664,6 +1639,7 @@ local function SuggestionCard(stage, index, y, width)
 	card.note = Skin.Text(card, "GameTooltipTextSmall", "muted")
 	card.note:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 4 + 34 + 7, 5)
 	card:SetScript("OnClick", function(self) ChooseRecipe(self.recipe, "LeftButton") end)
+	Skin.ChoiceCard(card)
 	return card
 end
 
@@ -1691,7 +1667,7 @@ local function BuildBottom(stage, top)
 	local titleProgress = Skin.Caps(stage, L.PROGRESS, "kicker")
 	titleProgress:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, top)
 	ui.progressTitle = titleProgress
-	ui.plan = Skin.SmallButton(stage, L.PLAN, function() ns.OpenPlan() end, L.PLAN_DESC, 18)
+	ui.plan = Skin.SmallButton(stage, L.PLAN, function() ns.OpenPlan() end, L.PLAN_DESC)
 	ui.plan:SetPoint("LEFT", titleProgress, "RIGHT", 10, 0)
 	local width = (ui.stageWidth - 16) / 3
 	-- (placed with the others, for this size: PlaceStage)
@@ -1817,7 +1793,6 @@ local function PlaceList(m, height)
 	ui.rows:ClearAllPoints()
 	ui.rows:SetPoint("TOPLEFT", window, "TOPLEFT", ui.margin + RAIL + 10, -Top() - top)
 	ui.rows:SetSize(m.listW - Skin.SCROLL_WIDTH, math.max(ROW_HEIGHT, height - Top() - top - ui.margin))
-	ui.nothing:SetWidth(m.listW - 40)
 end
 
 -- The stage's pieces, from the top: the piece shown, its cards, the actions, the crafts that help, the queue.
@@ -1831,7 +1806,7 @@ local function PlaceStage(m)
 	ui.art:SetSize(m.hero - 8, m.hero - 8)
 	if ui.model then ui.model:SetSize(126, m.hero - 4) end
 	ui.materials:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -m.hero - 9)
-	ui.toShopping:SetPoint("TOPRIGHT", stage, "TOPRIGHT", 0, -m.hero - 5)
+	ui.toShopping:SetPoint("TOPRIGHT", stage, "TOPRIGHT", 0, -m.hero - 3)
 	-- (the words of the piece: what is left of the width after its icon and the model's room)
 	local right = sw - 16 - PLATE - 14 - 128
 	ui.heroRight = right
@@ -1931,18 +1906,18 @@ local function Build(self)
 		local recipe = Selected()
 		if not recipe then return end
 		W.Print(L.TO_SHOPPING_DONE:format(ns.ToShopping(recipe, math.max(amount, 1))))
-	end, L.TO_SHOPPING_DESC, 18)
-	ui.toShopping:SetPoint("TOPRIGHT", stage, "TOPRIGHT", 0, -HERO_HEIGHT - 5)
+	end, L.TO_SHOPPING_DESC)
+	ui.toShopping:SetPoint("TOPRIGHT", stage, "TOPRIGHT", 0, -HERO_HEIGHT - 3)
 	ui.treeToggle = Skin.SmallButton(stage, L.TREE, function()
 		showTree = not showTree
 		Skin.Play("click")
 		ns.Draw()
-	end, L.TREE_DESC, 18)
+	end, L.TREE_DESC)
 	ui.treeToggle:SetPoint("LEFT", materials, "RIGHT", 10, 0)
 	ui.guildAsk = Skin.SmallButton(stage, L.GUILD_ASK, function()
 		local recipe = Selected()
 		if recipe then ns.GuildAsk(recipe.id) end
-	end, L.GUILD_ASK_DESC, 18)
+	end, L.GUILD_ASK_DESC)
 	ui.guildAsk:SetPoint("LEFT", ui.treeToggle, "RIGHT", 6, 0)
 	local bottom = BuildActions(stage)
 	BuildBottom(stage, bottom)
@@ -2094,7 +2069,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- (built on Wanderer's API 41, the window of things to do: an older Wanderer is only asked to update, nothing of it is called)
-	if (W.API or 1) < 43 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
+	if (W.API or 1) < 44 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
 	-- (the controller's wheel: the workbench in front of the game's window, when it replaces it)
 	Skin.PadStandIn({ micro = _G.ProfessionMicroButton, binding = "TOGGLEPROFESSIONBOOK",
 		wanted = function() return ns.On() and Replaces() end,
