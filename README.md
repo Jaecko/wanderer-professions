@@ -1,7 +1,7 @@
 # Wanderer Professions
 
 A calm, visual workbench for your professions, in place of the game's window (one click away).
-An extension of [Wanderer](https://github.com/Jaecko/wanderer): it needs Wanderer 1.4.253 or later.
+A module of [Wanderer](https://github.com/Jaecko/wanderer): it comes with it, in the same download and with the same version.
 
 - Your professions on a rail, every recipe with its icon, as a list or a wall of icons.
 - The chosen recipe large: its skill colors with your skill on them, where it comes from, how sure that is.
